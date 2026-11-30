@@ -18,7 +18,8 @@ describe('Telegram menu node', () => {
       chat: {
         getOptions: () => ({
           connector: {
-            setMyCommands: async (commands, form) => {
+            // node-telegram-bot-api v2: a single params object, the commands plus the language fields
+            setMyCommands: async ({ commands, ...form }) => {
               calls.push({ commands, form });
               if (fail) {
                 throw new Error('Bad Request: language code is invalid');

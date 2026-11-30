@@ -3634,7 +3634,7 @@ blueimp-md5@^2.16.0:
   resolved "https://registry.npmjs.org/blueimp-md5/-/blueimp-md5-2.19.0.tgz"
   integrity sha512-DRQrD6gJyy8FbiE4s+bDoXS9hiW3Vbx5uCdwvcCf3zLHL+Iv7LtGHLpr+GZV8rHG8tK766FGYBwRbu8pELTt+w==
 
-body-parser@^1.15.2, body-parser@^1.18.2, body-parser@^1.18.3, body-parser@^1.19.0, body-parser@1.19.0:
+body-parser@^1.15.2, body-parser@^1.18.3, body-parser@^1.19.0, body-parser@1.19.0:
   version "1.19.0"
   resolved "https://registry.npmjs.org/body-parser/-/body-parser-1.19.0.tgz"
   integrity sha512-dhEPs72UPbDnAQJ9ZKMNTP6ptJaionhP5cBb541nXPlW60Jepo9RV/a4fX4XWW9CuFNK22krhrj1+rgzifNCsw==
@@ -10125,10 +10125,10 @@ node-releases@^2.0.36:
   resolved "https://registry.npmjs.org/node-releases/-/node-releases-2.0.46.tgz"
   integrity sha512-GYVXHE2KnrzAfsAjl4uP++evGFCrAU1jta4ubEjIG7YWt/64Gqv66a30yKwWczVjA6j3bM4nBwH7Pk1JmDHaxQ==
 
-node-telegram-bot-api@^1.2.0:
-  version "1.2.0"
-  resolved "https://registry.npmjs.org/node-telegram-bot-api/-/node-telegram-bot-api-1.2.0.tgz"
-  integrity sha512-M6S61LZn1FQMQnZSdFlc4oV+mwDGlPTbLzq/GUaSH4ew40wGTaKPtAaLp5oOhl/C3k0ylGqMIppJsVulwTCePg==
+node-telegram-bot-api@^2.5.0:
+  version "2.5.0"
+  resolved "https://registry.npmjs.org/node-telegram-bot-api/-/node-telegram-bot-api-2.5.0.tgz"
+  integrity sha512-5oRUdoFsfNZ28HjDzQO0gZKEvvDgVkMQZ8WJmbJpUM11k83K9kkTMDkQFLr5xHwbxkgu84/EQDbvr4zLrrM3hw==
 
 nopt@^5.0.0:
   version "5.0.0"
@@ -11782,7 +11782,7 @@ request-promise-native@^1.0.5:
     stealthy-require "^1.1.1"
     tough-cookie "^2.3.3"
 
-request@^2.87.0, request@^2.88.2:
+request@^2.87.0:
   version "2.88.2"
   resolved "https://registry.npmjs.org/request/-/request-2.88.2.tgz"
   integrity sha512-MsvtOrfG9ZcrOwAW+Qi+F6HbD0CWXEh9ou77uOb7FM2WPhwT7smM833PzanhJLsgXjN89Ir6V2PczXNnMpwKhw==
@@ -13343,17 +13343,6 @@ tarn@^3.0.1:
   version "3.0.2"
   resolved "https://registry.npmjs.org/tarn/-/tarn-3.0.2.tgz"
   integrity sha512-51LAVKUSZSVfI05vjPESNc5vwqqZpbXCsU+/+wxlOrUjk2SnFTt97v9ZgQrD4YmxYW1Px6w2KjaDitCfkvgxMQ==
-
-telegram-bot-api@^2.0.1:
-  version "2.0.1"
-  resolved "https://registry.npmjs.org/telegram-bot-api/-/telegram-bot-api-2.0.1.tgz"
-  integrity sha512-qOEO+c7IVJroyxq2vujLbZK8q97U9RtpzAeW//2dyWKS1dETqh0TjhzcSNydxJ1B5b8Lbg2zzjFI5i7CnyUx0A==
-  dependencies:
-    bluebird "^3.4.0"
-    body-parser "^1.18.2"
-    debug "^3.1.0"
-    express "^4.17.1"
-    request "^2.88.2"
 
 temp@^0.8.1:
   version "0.8.4"

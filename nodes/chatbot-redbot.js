@@ -2,9 +2,6 @@ const lcd = require('../lib/helpers/lcd');
 const fs = require('fs');
 const dayjs = require('dayjs');
 
-// get rid of telegram-bot-api warning
-process.env.NTBA_FIX_319 = 1;
-
 require('../lib/platforms/telegram');
 require('../lib/platforms/slack/index');
 

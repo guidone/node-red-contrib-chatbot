@@ -24,10 +24,10 @@ npm start         # Start Node-RED
 ## Tech Stack
 
 - **Runtime:** Node.js, Node-RED >= 2.0
-- **Chat:** node-telegram-bot-api, @slack/bolt
+- **Chat:** node-telegram-bot-api v2, @slack/bolt
 - **DB:** SQLite via Sequelize, GraphQL via Apollo
 - **Frontend:** React 16, RSuite UI, webpack 5
-- **Testing:** Jest 27, chai, chai-spies
+- **Testing:** Jest 30, chai, chai-spies
 
 ## Node-RED Node Structure
 
@@ -57,6 +57,10 @@ Key patterns are documented as ADRs:
   single shared upgrade dispatcher, with a `chatId -> socket` hub in
   `lib/socket-server/` —
   [ADR 004](<docs/architecture/decisions/ADR 004 – WebSocket Endpoints in ChatExpress.md>).
+- Telegram uses `node-telegram-bot-api` v2 only as an `Api` client and a
+  `longPoll` source: webhook and polling updates go through **one
+  `dispatchUpdate()`** in `lib/platforms/telegram.js` —
+  [ADR 006](<docs/architecture/decisions/ADR 006 – Telegram Updates Through a Single Dispatcher.md>).
 
 ## Documentation
 

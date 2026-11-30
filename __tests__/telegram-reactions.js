@@ -1,9 +1,9 @@
 /* global jest */
 const assert = require('chai').assert;
 const { ContextProviders } = require('chat-platform');
+const { Api } = require('node-telegram-bot-api');
 const Telegram = require('../lib/platforms/telegram');
 const RedStub = require('../lib/red-stub');
-const { execFileSync } = require('child_process');
 
 const reaction = (oldReaction, newReaction, actor = { user: { id: 17, first_name: 'Ada' } }) => ({
   chat: { id: 42, type: 'supergroup' },
@@ -24,11 +24,11 @@ const normal = () => ({
   message_id: 89, date: 1700000000, text: 'hello'
 });
 
-const createServer = () => {
+const createServer = (options = {}) => {
   const RED = RedStub();
   const contextProvider = ContextProviders(RED).getProvider('memory');
   contextProvider.start();
-  return Telegram.createServer({ RED, token: 'test-token', contextProvider });
+  return Telegram.createServer({ RED, token: 'test-token', contextProvider, ...options });
 };
 const webhook = (server, body) => {
   const send = jest.fn();
@@ -36,42 +36,68 @@ const webhook = (server, body) => {
   assert.deepEqual(send.mock.calls, [[{ status: 'ok' }]]);
 };
 
+// Drive the real polling loop (node-telegram-bot-api longPoll) with a stubbed getUpdates: the first poll
+// returns the update, the next one hangs until the loop is stopped. Resolves with the getUpdates spy
+// once the bot has handled the update and stopped polling.
+const poll = async (server, update) => {
+  let consumed;
+  const batchConsumed = new Promise(resolve => consumed = resolve);
+  let batches = 0;
+  const getUpdates = jest.spyOn(Api.prototype, 'getUpdates').mockImplementation(async (params, signal) => {
+    if (params.timeout === 0) {
+      // on stop, the loop confirms the handled updates to Telegram
+      return [];
+    }
+    if (batches++ === 0) {
+      return [{ update_id: 1, ...update }];
+    }
+    consumed();
+    return new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    });
+  });
+  jest.spyOn(Api.prototype, 'deleteWebhook').mockResolvedValue(true);
+  const options = server.getOptions();
+  options.connectMode = 'polling';
+  await options.onStart.call(server);
+  await batchConsumed;
+  await options.onStop.call(server);
+  return getUpdates;
+};
+
 // Keep the entire inbound pipeline in the test, including ChatExpress context creation.
-const receive = (server, trigger) => new Promise((resolve, reject) => {
-  const onError = error => {
-    server.removeListener('message', onMessage);
-    reject(error);
-  };
-  const onMessage = message => {
-    server.removeListener('error', onError);
-    resolve(message);
-  };
-  server.once('message', onMessage);
-  server.once('error', onError);
-  trigger();
-});
+const receive = async (server, trigger) => {
+  const message = new Promise((resolve, reject) => {
+    const onError = error => {
+      server.removeListener('message', onMessage);
+      reject(error);
+    };
+    const onMessage = message => {
+      server.removeListener('error', onError);
+      resolve(message);
+    };
+    server.once('message', onMessage);
+    server.once('error', onError);
+  });
+  const [result] = await Promise.all([message, trigger()]);
+  return result;
+};
 
 describe('Telegram reaction updates', () => {
-  it('subscribes to reactions and ordinary updates in both connection modes', () => {
-    // Run outside Jest's VM so the platform's native dynamic import executes normally.
-    const script = `
-      const Telegram = require('./lib/platforms/telegram');
-      (async () => {
-        const Bot = (await import('node-telegram-bot-api')).default;
-        Bot.prototype.setWebhook = async function(url, options) { this.webhook = { url, options }; };
-        Bot.prototype.getUpdates = () => new Promise(() => {});
-        const server = Telegram.createServer({ token: 'test-token', connectMode: 'webHook', webHook: 'https://example.org/hook' });
-        const options = server.getOptions();
-        await options.onStart.call(server);
-        const webhook = options.connector.webhook;
-        options.connectMode = 'polling';
-        await options.onStart.call(server);
-        console.log(JSON.stringify({ webhook, polling: options.connector.options.polling.params.allowed_updates }));
-      })().catch(error => { console.error(error); process.exitCode = 1; });
-    `;
-    const { webhook: hook, polling } = JSON.parse(execFileSync(process.execPath, ['-e', script], { cwd: process.cwd() }).toString());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('subscribes to reactions and ordinary updates in both connection modes', async () => {
+    const setWebhook = jest.spyOn(Api.prototype, 'setWebhook').mockResolvedValue(true);
+    const server = createServer({ connectMode: 'webHook', webHook: 'https://example.org/hook' });
+    jest.spyOn(server, 'receive').mockImplementation(() => {});
+    await server.getOptions().onStart.call(server);
+    const hook = setWebhook.mock.calls[0][0];
+    const getUpdates = await poll(server, { message: normal() });
+    const polling = getUpdates.mock.calls[0][0].allowed_updates;
     assert.equal(hook.url, 'https://example.org/hook');
-    assert.deepEqual(polling, hook.options.allowed_updates);
+    assert.deepEqual(polling, hook.allowed_updates);
     assert.includeMembers(polling, [
       'message_reaction', 'message_reaction_count', 'message', 'edited_message',
       'channel_post', 'callback_query', 'inline_query', 'pre_checkout_query',
@@ -84,7 +110,7 @@ describe('Telegram reaction updates', () => {
     ['message_reaction', () => reaction([], [{ type: 'emoji', emoji: '👍' }])],
     ['message_reaction_count', count]
   ]) {
-    it(`routes ${updateType} exactly once via webhook and polling`, () => {
+    it(`routes ${updateType} exactly once via webhook and polling`, async () => {
       const server = createServer();
       const receiveSpy = jest.spyOn(server, 'receive').mockImplementation(() => {});
       const update = sample();
@@ -92,7 +118,7 @@ describe('Telegram reaction updates', () => {
       assert.equal(receiveSpy.mock.calls.length, 1);
       const fromWebhook = receiveSpy.mock.calls[0][0];
       receiveSpy.mockClear();
-      server.getOptions().events[updateType].call(server, update);
+      await poll(server, { [updateType]: update });
       assert.equal(receiveSpy.mock.calls.length, 1);
       assert.deepEqual(receiveSpy.mock.calls[0][0], fromWebhook);
       assert.equal(fromWebhook._reactionEventType, updateType === 'message_reaction' ? 'reaction' : 'reaction-count');
@@ -106,7 +132,7 @@ describe('Telegram reaction updates', () => {
       ['message_reaction_count', 'reaction-count', count()]
     ]) {
       const fromWebhook = await receive(server, () => webhook(server, { [kind]: update }));
-      const fromPolling = await receive(server, () => server.getOptions().events[kind].call(server, update));
+      const fromPolling = await receive(server, () => poll(server, { [kind]: update }));
       assert.equal(fromWebhook.payload.eventType, eventType);
       assert.deepEqual(fromPolling.payload, fromWebhook.payload);
       assert.deepEqual(fromPolling.originalMessage, fromWebhook.originalMessage);
@@ -136,7 +162,7 @@ describe('Telegram reaction updates', () => {
   it('preserves actor-chat-only reactions without attributing them to a user', async () => {
     const server = createServer();
     const update = reaction([], [{ type: 'emoji', emoji: '👍' }], { actor_chat: { id: 53, title: 'Anonymous group' } });
-    const message = await receive(server, () => server.getOptions().events.message_reaction.call(server, update));
+    const message = await receive(server, () => poll(server, { message_reaction: update }));
     assert.equal(message.payload.eventType, 'reaction');
     assert.deepEqual(message.payload.actorChat, update.actor_chat);
     assert.isUndefined(message.payload.actor);
@@ -160,7 +186,7 @@ describe('Telegram reaction updates', () => {
     assert.equal(regular.payload.content, 'hello');
   });
 
-  it('preserves ordinary webhook and polling message and callback handling', () => {
+  it('preserves ordinary webhook and polling message and callback handling', async () => {
     const server = createServer();
     const receiveSpy = jest.spyOn(server, 'receive').mockImplementation(() => {});
     const callbackSpy = jest.spyOn(server, 'callbackQuery').mockImplementation(() => {});
@@ -168,10 +194,13 @@ describe('Telegram reaction updates', () => {
     webhook(server, { message: msg });
     assert.equal(receiveSpy.mock.calls.length, 1);
     assert.deepEqual(receiveSpy.mock.calls[0][0], msg);
+    await poll(server, { message: msg });
+    assert.equal(receiveSpy.mock.calls.length, 2);
+    assert.deepEqual(receiveSpy.mock.calls[1][0], msg);
     const callback = { id: 'callback-1', from: { id: 17 } };
     webhook(server, { callback_query: callback });
     assert.deepEqual(callbackSpy.mock.calls[0][0], callback);
-    server.getOptions().events.callback_query.call(server, callback);
+    await poll(server, { callback_query: callback });
     assert.deepEqual(callbackSpy.mock.calls[1][0], callback);
   });
 });

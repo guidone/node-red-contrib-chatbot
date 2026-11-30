@@ -26,3 +26,4 @@ marked **Accepted (documented retroactively)**.
 | 003 | [Response Bridge for Browser Widget Platforms](ADR%20003%20%E2%80%93%20Response%20Bridge%20for%20Browser%20Widget%20Platforms.md) | Accepted |
 | 004 | [WebSocket Endpoints in ChatExpress](ADR%20004%20%E2%80%93%20WebSocket%20Endpoints%20in%20ChatExpress.md) | Accepted |
 | 005 | [Node Documentation Is Generated from Notion](ADR%20005%20%E2%80%93%20Node%20Documentation%20Is%20Generated%20from%20Notion.md) | Accepted (documented retroactively) |
+| 006 | [Telegram Updates Through a Single Dispatcher](ADR%20006%20%E2%80%93%20Telegram%20Updates%20Through%20a%20Single%20Dispatcher.md) | Accepted |

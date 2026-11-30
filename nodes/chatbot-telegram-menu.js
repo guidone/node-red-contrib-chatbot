@@ -66,7 +66,7 @@ module.exports = function(RED) {
       }
       // finally set the commands
       try {
-        await connector.setMyCommands(items, form);
+        await connector.setMyCommands({ ...form, commands: items });
         done();
       } catch(e) {
         done(`Error setting commands in Telegram bot: ${e != null && e.message != null ? e.message : e}`);
