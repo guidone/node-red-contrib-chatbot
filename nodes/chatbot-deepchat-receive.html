@@ -1,4 +1,53 @@
 <script type="text/javascript">
+  $.RedBot.deepChat = {
+    /**
+     * Url of the test page of a Deep Chat bot (GET /redbot/deepchat/<botId>/widget)
+     * @param {string} botId
+     * @return {string}
+     */
+    testPageUrl: function(botId) {
+      return $.RedBot.getNodeRedUrl() + 'redbot/deepchat/' + encodeURIComponent(botId) + '/widget';
+    },
+    /**
+     * Open the Deep Chat tab of the sidebar (plugins/chatbot-deepchat-sidebar.html) on a bot
+     * @param {string} configNodeId
+     */
+    showSidebar: function(configNodeId) {
+      RED.actions.invoke('redbot:show-deepchat-tab', configNodeId);
+    },
+    /**
+     * Fill a hint with the links to try the bot selected in a bot configuration select of the receiver
+     * and the sender
+     * @param {string} selectId
+     * @param {string} hintSelector
+     */
+    bindTryLinks: function(selectId, hintSelector) {
+      var update = function() {
+        var hint = $(hintSelector).empty();
+        var config = RED.nodes.node($(selectId).val());
+        if (config == null || config.botId == null || config.botId === '') {
+          hint.hide();
+          return;
+        }
+        $('<a>', { href: $.RedBot.deepChat.testPageUrl(config.botId), target: '_blank', rel: 'noopener' })
+          .append('<i class="fa fa-external-link"></i> Open test page')
+          .appendTo(hint);
+        hint.append(' &middot; ');
+        $('<a>', { href: '#' })
+          .append('<i class="fa fa-comments"></i> Chat in the sidebar')
+          .on('click', function(event) {
+            event.preventDefault();
+            $.RedBot.deepChat.showSidebar(config.id);
+          })
+          .appendTo(hint);
+        hint.append(' <span style="opacity:0.8">(once deployed)</span>');
+        hint.show();
+      };
+      $(selectId).on('change', update);
+      update();
+    }
+  };
+
   $.RedBot.registerType('chatbot-deepchat-node', {
     category: 'config',
     defaults: {
@@ -66,18 +115,25 @@
       var nodeRedUrl = $.RedBot.getNodeRedUrl();
 
       var updateWidgetLink = function() {
-        var botId = $('#node-config-input-botId').val();
-        if (botId != null && botId !== '') {
-          $('.deepchat-widget-link')
-            .attr('href', nodeRedUrl + 'redbot/deepchat/' + encodeURIComponent(botId) + '/widget')
-            .text('/redbot/deepchat/' + botId + '/widget')
-            .show();
-        } else {
-          $('.deepchat-widget-link').hide();
-        }
+        var botId = $.trim($('#node-config-input-botId').val());
+        var hasBotId = botId !== '';
+        $('.deepchat-widget-link')
+          .toggleClass('disabled', !hasBotId)
+          .attr('href', hasBotId ? $.RedBot.deepChat.testPageUrl(botId) : '#');
+        $('.deepchat-sidebar-link').prop('disabled', !hasBotId);
+        $('.deepchat-widget-path').text(hasBotId ? '/redbot/deepchat/' + botId + '/widget' : '/redbot/deepchat/<botId>/widget');
       };
       $('#node-config-input-botId').on('change keyup', updateWidgetLink);
       updateWidgetLink();
+      $('.deepchat-widget-link').on('click', function(event) {
+        if ($(this).hasClass('disabled')) {
+          event.preventDefault();
+        }
+      });
+      $('.deepchat-sidebar-link').on('click', function(event) {
+        event.preventDefault();
+        $.RedBot.deepChat.showSidebar(node.id);
+      });
 
       var updateConnectMode = function() {
         if ($('#node-config-input-connectMode').val() === 'websocket') {
@@ -148,8 +204,21 @@
       <input type="text" id="node-config-input-botId" placeholder="my-bot">
       <div class="redbot-form-hint">
         Identifier of this chatbot in the endpoint the widget connects to: <code>/redbot/deepchat/&lt;botId&gt;</code>.
-        Only letters, digits, <code>-</code> and <code>_</code>. Test page:
-        <a class="deepchat-widget-link" href="#" target="_blank" style="display:none;"></a>
+        Only letters, digits, <code>-</code> and <code>_</code>.
+      </div>
+    </div>
+    <div class="form-row">
+      <label>Try it</label>
+      <a class="red-ui-button deepchat-widget-link" href="#" target="_blank" rel="noopener">
+        <i class="fa fa-external-link"></i> Open test page
+      </a>
+      <button type="button" class="red-ui-button deepchat-sidebar-link">
+        <i class="fa fa-comments"></i> Chat in the sidebar
+      </button>
+      <div class="redbot-form-hint">
+        The test page <code class="deepchat-widget-path"></code> hosts a widget wired to this bot and hands out
+        the markup to embed it in any page. The same widget is in the <strong>Deep Chat</strong> tab of the
+        sidebar. Both are available once the flow is deployed.
       </div>
     </div>
     <div class="form-row">
@@ -373,6 +442,10 @@
     paletteLabel: 'Deep Chat Receiver',
     label: function () {
       return 'Deep Chat Receiver';
+    },
+    oneditprepare: function() {
+      $.RedBot.deepChat.bindTryLinks('#node-input-bot', '.deepchat-try-bot');
+      $.RedBot.deepChat.bindTryLinks('#node-input-botProduction', '.deepchat-try-bot-production');
     }
   });
 </script>
@@ -381,10 +454,12 @@
   <div class="form-row">
     <label for="node-input-bot" style="display:block;width:100%;">Bot configuration <span class="redbot-environment">(development)</span></label>
     <input type="text" id="node-input-bot" placeholder="Bot">
+    <div class="redbot-form-hint deepchat-try-bot" style="display:none;"></div>
   </div>
   <div class="form-row" style="margin-top:25px;">
     <label for="node-input-botProduction" style="display:block;width:100%;">Bot configuration <span class="redbot-environment">(production)</span></label>
     <input type="text" id="node-input-botProduction" placeholder="Bot">
+    <div class="redbot-form-hint deepchat-try-bot-production" style="display:none;"></div>
   </div>
   <div class="redbot-form-hint">
     Bot for <strong>production</strong> will be launched only if the global variable <em>"environment"</em> in <em>settings.js</em> is set to <em>"production"</em>, otherwise will be used the configuration for <strong>development</strong>.
@@ -817,6 +892,8 @@
       }
     },
     oneditprepare: function() {
+      $.RedBot.deepChat.bindTryLinks('#node-input-bot', '.deepchat-try-bot');
+      $.RedBot.deepChat.bindTryLinks('#node-input-botProduction', '.deepchat-try-bot-production');
       $('#node-input-passThrough')
         .click(function() {
           if ($(this).is(':checked')) {
@@ -850,10 +927,12 @@
   <div class="form-row">
     <label for="node-input-bot" style="display:block;width:100%;">Bot configuration <span class="redbot-environment">(development)</span></label>
     <input type="text" id="node-input-bot" placeholder="Bot">
+    <div class="redbot-form-hint deepchat-try-bot" style="display:none;"></div>
   </div>
   <div class="form-row" style="margin-top:25px;">
     <label for="node-input-botProduction" style="display:block;width:100%;">Bot configuration <span class="redbot-environment">(production)</span></label>
     <input type="text" id="node-input-botProduction" placeholder="Bot">
+    <div class="redbot-form-hint deepchat-try-bot-production" style="display:none;"></div>
   </div>
   <div class="redbot-form-hint">
     Bot for <strong>production</strong> will be launched only if the global variable <em>"environment"</em> in <em>settings.js</em> is set to <em>"production"</em>, otherwise will be used the configuration for <strong>development</strong>.

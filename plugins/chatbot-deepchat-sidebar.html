@@ -1,0 +1,318 @@
+<style>
+  .redbot-deepchat-sidebar {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .redbot-deepchat-sidebar .red-ui-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-height: 32px;
+    box-sizing: border-box;
+  }
+  .redbot-deepchat-sidebar-bot {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+  .redbot-deepchat-sidebar-bot select {
+    width: 100%;
+    max-width: 100%;
+    height: 24px;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .redbot-deepchat-sidebar-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-left: 4px;
+    font-weight: 600;
+  }
+  .redbot-deepchat-sidebar-actions {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 4px;
+  }
+  .redbot-deepchat-sidebar-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .redbot-deepchat-sidebar-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #ffffff;
+  }
+  /* an iframe swallows the mouse events: a drag of the editor (i.e. the sidebar separator) crossing it
+     would stall */
+  .redbot-deepchat-sidebar-dragging .redbot-deepchat-sidebar-frame {
+    pointer-events: none;
+  }
+  .redbot-deepchat-sidebar-empty {
+    padding: 20px 16px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--red-ui-secondary-text-color, #646464);
+  }
+  .redbot-deepchat-sidebar-empty i.fa {
+    display: block;
+    font-size: 24px;
+    margin-bottom: 10px;
+  }
+</style>
+
+<script type="text/javascript">
+(function() {
+  var PLUGIN_ID = 'chatbot-deepchat-sidebar';
+  var TAB_ID = 'redbot-deepchat';
+  var ACTION = 'redbot:show-deepchat-tab';
+  // must match PANEL_RESET in lib/platforms/deepchat/widget.js
+  var PANEL_RESET = 'redbot-deepchat-reset';
+  // the bot last shown, restored the next time the editor is opened
+  var STORAGE_KEY = 'redbot-deepchat-sidebar-bot';
+
+  // the running Deep Chat bots, as listed by the runtime
+  var bots = [];
+  // the bot shown in the panel
+  var current = null;
+  // the config node id of the bot to show next, when the sidebar was opened for a given bot
+  var requestedId = null;
+  // the bot list was requested at least once: the panel loads the first time the tab is shown
+  var started = false;
+  var pending = null;
+  var ui = {};
+
+  var storedId = function() {
+    try {
+      return window.localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return null;
+    }
+  };
+
+  var storeId = function(id) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, id);
+    } catch (e) {
+      // storage disabled, the first bot will be selected next time
+    }
+  };
+
+  // the root of the http endpoints of the nodes (httpNodeRoot), the RedBot helper also covers Node-RED
+  // running in an iframe (i.e. Home Assistant). It's defined by the node templates, loaded after plugins
+  var nodeRoot = function() {
+    if ($.RedBot != null && typeof $.RedBot.getNodeRedUrl === 'function') {
+      return $.RedBot.getNodeRedUrl();
+    }
+    return RED.settings.httpNodeRoot || '/';
+  };
+
+  var testPageUrl = function(bot) {
+    return nodeRoot() + 'redbot/deepchat/' + encodeURIComponent(bot.botId) + '/widget';
+  };
+
+  var findBot = function(id) {
+    for (var idx = 0; idx < bots.length; idx++) {
+      if (bots[idx].id === id) {
+        return bots[idx];
+      }
+    }
+    return null;
+  };
+
+  var botLabel = function(bot) {
+    return bot.name + (bot.name !== bot.botId ? ' (' + bot.botId + ')' : '');
+  };
+
+  var showMessage = function(icon, html) {
+    ui.body.empty();
+    ui.frame = null;
+    $('<div>', { class: 'redbot-deepchat-sidebar-empty' })
+      .append($('<i>', { class: 'fa ' + icon }))
+      .append($('<div>').html(html))
+      .appendTo(ui.body);
+  };
+
+  var updateActions = function() {
+    var disabled = current == null;
+    ui.reset.toggleClass('disabled', disabled);
+    ui.open.toggleClass('disabled', disabled);
+    ui.open.attr('href', current != null ? testPageUrl(current) : '#');
+  };
+
+  var loadPanel = function(bot) {
+    ui.body.empty();
+    ui.frame = $('<iframe>', {
+      class: 'redbot-deepchat-sidebar-frame',
+      title: 'Deep Chat - ' + bot.name,
+      src: testPageUrl(bot) + '?view=panel'
+    }).appendTo(ui.body);
+  };
+
+  // show a bot in the panel, the panel reloads only if the bot changed or it was restarted by a deploy
+  var select = function(bot) {
+    var reload = bot != null && (current == null || current.id !== bot.id || current.revision !== bot.revision ||
+      ui.frame == null);
+    current = bot;
+    if (bot == null) {
+      showMessage(
+        'fa-comments-o',
+        'No Deep Chat bot is running.<br/>Add a <strong>Deep Chat Receiver</strong> to a flow, give its bot ' +
+          'configuration a <strong>Bot ID</strong> and deploy.'
+      );
+    } else {
+      storeId(bot.id);
+      if (reload) {
+        loadPanel(bot);
+      }
+    }
+    updateActions();
+  };
+
+  var renderSelector = function() {
+    ui.bot.empty();
+    if (bots.length > 1) {
+      var selectBox = $('<select>', { 'aria-label': 'Deep Chat bot' }).appendTo(ui.bot);
+      bots.forEach(function(bot) {
+        $('<option>', { value: bot.id }).text(botLabel(bot)).appendTo(selectBox);
+      });
+      selectBox.val(current != null ? current.id : bots[0].id);
+      selectBox.on('change', function() {
+        select(findBot($(this).val()));
+      });
+    } else if (bots.length === 1) {
+      $('<span>', { class: 'redbot-deepchat-sidebar-name', title: botLabel(bots[0]) })
+        .text(bots[0].name)
+        .appendTo(ui.bot);
+    }
+  };
+
+  var applyBots = function(list) {
+    bots = list || [];
+    var wanted = requestedId || (current != null ? current.id : storedId());
+    requestedId = null;
+    var next = findBot(wanted) || (bots.length !== 0 ? bots[0] : null);
+    if (current != null && findBot(current.id) == null) {
+      // the bot in the panel is gone (removed, or not used anymore)
+      current = null;
+    }
+    select(next);
+    // rendered after the selection: it shows the bot that is actually in the panel
+    renderSelector();
+  };
+
+  // fetch the running bots, concurrent requests (tab shown + deploy) share the same call
+  var refresh = function() {
+    started = true;
+    if (pending != null) {
+      return pending;
+    }
+    // assigned before the handlers are attached: a request already settled runs them right away
+    var request = $.getJSON('chatbot-deepchat-sidebar/bots');
+    pending = request;
+    request
+      .done(function(response) {
+        applyBots(response != null ? response.bots : []);
+      })
+      .fail(function(xhr) {
+        current = null;
+        bots = [];
+        renderSelector();
+        updateActions();
+        showMessage('fa-warning', 'Unable to list the Deep Chat bots' + (xhr != null && xhr.status ?
+          ' (' + xhr.status + ')' : '') + '.');
+      })
+      .always(function() {
+        pending = null;
+      });
+    return request;
+  };
+
+  var buildContent = function() {
+    var content = $('<div>', { class: 'redbot-deepchat-sidebar' });
+    var header = $('<div>', { class: 'red-ui-sidebar-header' }).appendTo(content);
+    ui.bot = $('<div>', { class: 'redbot-deepchat-sidebar-bot' }).appendTo(header);
+    var actions = $('<div>', { class: 'redbot-deepchat-sidebar-actions' }).appendTo(header);
+
+    ui.reset = $('<a href="#" class="red-ui-sidebar-header-button" aria-label="New conversation">' +
+      '<i class="fa fa-eraser"></i></a>').appendTo(actions);
+    RED.popover.tooltip(ui.reset, 'New conversation');
+    ui.reset.on('click', function(event) {
+      event.preventDefault();
+      if (ui.frame != null && ui.frame[0].contentWindow != null) {
+        // the panel forgets its chat id and reloads, the flow sees a new conversation
+        ui.frame[0].contentWindow.postMessage({ type: PANEL_RESET }, window.location.origin);
+      }
+    });
+
+    ui.open = $('<a href="#" target="_blank" rel="noopener" class="red-ui-sidebar-header-button" ' +
+      'aria-label="Open the test page"><i class="fa fa-external-link"></i></a>').appendTo(actions);
+    RED.popover.tooltip(ui.open, 'Open the test page');
+    ui.open.on('click', function(event) {
+      if (current == null) {
+        event.preventDefault();
+      }
+    });
+
+    ui.body = $('<div>', { class: 'redbot-deepchat-sidebar-body' }).appendTo(content);
+    showMessage('fa-spinner fa-spin', 'Loading the Deep Chat bots&hellip;');
+    updateActions();
+
+    // let the drags of the editor go over the iframe
+    document.addEventListener('mousedown', function() {
+      content.addClass('redbot-deepchat-sidebar-dragging');
+    }, true);
+    document.addEventListener('mouseup', function() {
+      content.removeClass('redbot-deepchat-sidebar-dragging');
+    }, true);
+
+    return content;
+  };
+
+  var init = function() {
+    RED.sidebar.addTab({
+      id: TAB_ID,
+      label: 'Deep Chat',
+      name: 'Deep Chat',
+      icon: 'chatbot-deepchat-sidebar/deepchat.svg',
+      content: buildContent(),
+      action: ACTION,
+      // chatting with the bot while editing a node is the point
+      enableOnEdit: true,
+      onchange: function() {
+        refresh();
+      }
+    });
+
+    // RED.actions.invoke('redbot:show-deepchat-tab', configNodeId) opens the tab on a given bot
+    RED.actions.add(ACTION, function(configNodeId) {
+      if (typeof configNodeId === 'string' && configNodeId !== '') {
+        requestedId = configNodeId;
+      }
+      RED.sidebar.show(TAB_ID);
+    });
+
+    // a deploy restarts the bots: reload the list, and the panel if its bot was restarted
+    RED.comms.subscribe('notification/runtime-deploy', function() {
+      if (started) {
+        refresh();
+      }
+    });
+  };
+
+  RED.plugins.registerPlugin(PLUGIN_ID, {
+    type: 'editor',
+    onadd: init
+  });
+})();
+</script>
