@@ -69,7 +69,7 @@ module.exports = function(RED) {
 
         const response = mutate ?
           await client.mutate({ mutation: query, variables }) :
-          await client.query({ query, variables, fetchPolicy: 'network-only' });
+          await client.query({ query, variables });
         if (!isEmptyResponse(response)) {
           send([{
             ...msg,

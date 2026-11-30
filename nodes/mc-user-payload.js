@@ -52,8 +52,7 @@ module.exports = function(RED) {
       try {
         const response = await client.query({
           query: GET_USER,
-          variables: { userId, chatbotId },
-          fetchPolicy: 'network-only'
+          variables: { userId, chatbotId }
         });
 
         if (response.data != null && response.data.user != null) {

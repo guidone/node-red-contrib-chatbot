@@ -138,7 +138,7 @@ module.exports = function(RED) {
       const contextLanguage = await when(chat.get('language'));
 
       try {
-        const response = await client.query({ query: CONTENT, variables, fetchPolicy: 'network-only' });
+        const response = await client.query({ query: CONTENT, variables });
         const { contents } = response.data;
 
         let content;

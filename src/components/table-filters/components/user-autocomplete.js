@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useApolloClient } from 'react-apollo';
+import { useApolloClient } from '@apollo/client';
 import gql from 'graphql-tag';
 import _ from 'lodash';
 

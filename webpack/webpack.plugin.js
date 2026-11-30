@@ -41,6 +41,7 @@ module.exports = (env = {}) => {
         classnames: 'amd classnames',
         'prop-types': 'amd prop-types',
         'code-plug': 'amd code-plug',
+        '@apollo/client': 'amd @apollo/client',
         'react-apollo': 'amd react-apollo',
         'graphql-tag': 'amd graphql-tag',
         'react-router-dom': "amd react-router-dom",

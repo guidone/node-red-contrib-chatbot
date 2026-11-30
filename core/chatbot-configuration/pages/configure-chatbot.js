@@ -1,7 +1,7 @@
 import React from 'react';
 import { FlexboxGrid } from 'rsuite';
 import gql from 'graphql-tag';
-import { useQuery, useMutation } from 'react-apollo';
+import { useQuery, useMutation } from '@apollo/client';
 import { Notification } from 'rsuite';
 import _ from 'lodash';
 

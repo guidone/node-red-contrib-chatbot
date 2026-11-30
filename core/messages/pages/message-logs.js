@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import gql from 'graphql-tag';
 import classNames from 'classnames';
 import _ from 'lodash';
-import { useApolloClient } from 'react-apollo';
+import { useApolloClient } from '@apollo/client';
 import { Table, Icon, SelectPicker, Button, ButtonGroup } from 'rsuite';
 
 const { Column, HeaderCell, Cell } = Table;

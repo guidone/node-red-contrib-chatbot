@@ -1,45 +1,23 @@
-
-const { ApolloClient } = require('apollo-boost');
-const { InMemoryCache } = require('apollo-cache-inmemory');
-const { createHttpLink } = require('apollo-link-http');
-const { ApolloLink, split } = require('apollo-link');
-const { getMainDefinition } = require('apollo-utilities');
-const { WebSocketLink } = require('apollo-link-ws');
-const ws = require('ws');
+const { ApolloClient, InMemoryCache, HttpLink } = require('@apollo/client/core');
 const _ = require('lodash');
 const fetch = require('node-fetch').default;
 
-
+// server side the data is always fetched from the GraphQL server, results are not cached (results read from
+// the cache are frozen and can't be modified by the nodes downstream)
+const NO_CACHE = { fetchPolicy: 'no-cache' };
 
 module.exports = RED => {
-  const cache = new InMemoryCache();
   const host = !_.isEmpty(RED.settings.uiHost) ? RED.settings.uiHost : 'localhost';
   //console.log(`Opening client: http://${host}:${RED.settings.uiPort}/graphql`);
-  const apolloLink = createHttpLink({ uri: `http://${host}:${RED.settings.uiPort}/graphql`, fetch: fetch });
-
-  const wsLink = new WebSocketLink({
-    uri: 'ws://localhost:1943/',
-    options: {
-      reconnect: true
-    },
-    webSocketImpl: ws
-  });
-
-  const link = split(
-    // split based on operation type
-    ({ query }) => {
-      const definition = getMainDefinition(query);
-      return (
-        definition.kind === 'OperationDefinition' &&
-        definition.operation === 'subscription'
-      );
-    },
-    wsLink,
-    apolloLink,
-  );
+  const link = new HttpLink({ uri: `http://${host}:${RED.settings.uiPort}/graphql`, fetch });
 
   return new ApolloClient({
-    cache,
-    link: ApolloLink.from([link])
+    cache: new InMemoryCache(),
+    link,
+    defaultOptions: {
+      query: NO_CACHE,
+      watchQuery: NO_CACHE,
+      mutate: NO_CACHE
+    }
   });
 };

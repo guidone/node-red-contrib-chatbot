@@ -1,6 +1,6 @@
 
 import React, { useState, useCallback } from 'react';
-import { useMutation } from 'react-apollo';
+import { useMutation } from '@apollo/client';
 import gql from 'graphql-tag';
 
 import { Modal, Tooltip, Whisper, Icon, Button } from 'rsuite';

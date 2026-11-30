@@ -9,6 +9,8 @@ const _ = require('lodash');
 const fileupload = require('express-fileupload');
 const cloudinary = require('cloudinary').v2;
 const fetch = require('node-fetch');
+const bodyParser = require('body-parser');
+const { expressMiddleware } = require('@as-integrations/express4');
 
 const lcd = require('../lib/lcd/index');
 const DatabaseSchema = require('../database/index');
@@ -23,6 +25,7 @@ const { defineQueueTable } = require('../lib/queues-store/index');
 const { REDBOT_ENABLE_MISSION_CONTROL, REDBOT_ENABLE_OTP } = require('../src/env');
 
 let initialized = false;
+const GRAPHQL_PATH = '/graphql';
 const Events = new events.EventEmitter();
 
 function sendMessage(topic, payload) {
@@ -309,11 +312,21 @@ Some **formatting** is _allowed_!`
     }
     next();
   });
-  graphQLServer.applyMiddleware({ app });
+  // mount the middleware now (to keep the routes order), it waits for the Apollo server to start
+  const graphQLMiddleware = graphQLServer.start()
+    .then(() => expressMiddleware(graphQLServer));
+  graphQLMiddleware.catch(error => {
+    console.log(lcd.timestamp() + '  ' + lcd.red('Unable to start GraphQL server: ') + error.message);
+  });
+  app.use(
+    GRAPHQL_PATH,
+    bodyParser.json(),
+    (req, res, next) => graphQLMiddleware.then(middleware => middleware(req, res, next), next)
+  );
 
   // eslint-disable-next-line no-console
   console.log(lcd.timestamp() + '  ' + lcd.green('GraphQL URL: ')
-  + lcd.grey(`http://localhost:${mcSettings.port}${graphQLServer.graphqlPath}`));
+  + lcd.grey(`http://localhost:${mcSettings.port}${GRAPHQL_PATH}`));
 
   // handle upload file
   app.post(`${mcSettings.root}/api/upload`, fileupload(), async (req, res) => {
@@ -439,7 +452,8 @@ Some **formatting** is _allowed_!`
         if (frontendEnvironment === 'plugin' || frontendEnvironment === 'production') {
           pluginsScript = plugins.map(plugin => `<script src="${mcSettings.root}/plugins/${plugin.filename}"></script>`);
         }
-        const json = `<script>var bootstrap = ${JSON.stringify(bootstrap)};var mc_environment='${frontendEnvironment}';</script>`;
+        // stub of the global "process" (used by rsuite and plugins), it was installed by apollo-client 2 (ts-invariant)
+        const json = `<script>window.process = window.process || { env: {} };var bootstrap = ${JSON.stringify(bootstrap)};var mc_environment='${frontendEnvironment}';</script>`;
         res.send(template.replace('{{data}}', json).replace('{{assets}}', assets).replace('{{plugins}}', pluginsScript.join('')));
      });
     }

@@ -3,7 +3,7 @@ import React, { useReducer, useEffect, useState, useMemo} from 'react';
 import PropTypes from 'prop-types';
 import ReactDOM from 'react-dom';
 import gql from 'graphql-tag';
-import { ApolloProvider } from 'react-apollo';
+import { ApolloProvider } from '@apollo/client';
 import { Container, Content, Loader } from 'rsuite';
 import {
   BrowserRouter as Router,
@@ -122,7 +122,7 @@ import _, * as globalLodash from 'lodash';
 import * as globalRsuite from 'rsuite';
 import * as globalUseHttp from 'use-http';
 import * as globalGraphQLTag from 'graphql-tag';
-import * as globalReactApollo from 'react-apollo';
+import * as globalApolloClient from '@apollo/client';
 import { useNodeRedSocket as globalUseNodeRedSocket } from './hooks/socket';
 import { Link as globalLink } from 'react-router-dom';
 import * as globalClassnames from 'classnames';
@@ -136,7 +136,9 @@ window.globalLibs.lodash = globalLodash;
 window.globalLibs.rsuite = globalRsuite;
 window.globalLibs['use-http'] = globalUseHttp;
 window.globalLibs['graphql-tag'] = globalGraphQLTag;
-window.globalLibs['react-apollo'] = globalReactApollo;
+window.globalLibs['@apollo/client'] = globalApolloClient;
+// plugins built before the upgrade to Apollo Client 3 import hooks from 'react-apollo'
+window.globalLibs['react-apollo'] = globalApolloClient;
 window.globalLibs['hooks-socket'] = globalUseSocket;
 window.globalLibs['react-router-dom'] = { Link: globalLink };
 window.globalLibs['classnames'] = globalClassnames;

@@ -63,8 +63,7 @@ module.exports = function(RED) {
         // get user data from DB
         const response = await client.query({
           query: GET_USER,
-          variables: { chatId: String(chatId), transport },
-          fetchPolicy: 'network-only'
+          variables: { chatId: String(chatId), transport }
         });
 
         const user = response.data != null && !_.isEmpty(response.data.chatIds) ? response.data.chatIds[0].user : null;
