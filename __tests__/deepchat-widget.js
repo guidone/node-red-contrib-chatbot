@@ -331,3 +331,128 @@ describe('Deep Chat test page', function() {
     assert.include(snippet, "url: 'wss://secure.example.com/redbot/deepchat/my-bot/ws?chatId='");
   });
 });
+
+/**
+ * Run the inline script of the editor panel (`?view=panel`) against a minimal DOM shim, like `runPage()`
+ */
+const runPanel = (options, context = {}) => {
+  const html = widget.panel(options);
+  const source = html.split('<script type="module">\n')[1].split('</script>')[0];
+
+  const created = [];
+  const container = { children: [], appendChild(child) { this.children.push(child); } };
+  const document = {
+    getElementById: id => (id === 'chat-container' ? container : null),
+    createElement: tag => {
+      const node = { id: tag, style: {} };
+      created.push(node);
+      return node;
+    }
+  };
+  const store = { ...context.store };
+  const localStorage = {
+    getItem: key => (store[key] != null ? store[key] : null),
+    setItem: (key, value) => { store[key] = value; },
+    removeItem: key => { delete store[key]; }
+  };
+  const listeners = {};
+  const parent = {};
+  let reloads = 0;
+  const window = {
+    location: {
+      origin: 'http://localhost:1880',
+      protocol: 'http:',
+      host: 'localhost:1880',
+      reload() { reloads += 1; }
+    },
+    localStorage,
+    parent,
+    addEventListener(name, callback) { listeners[name] = callback; }
+  };
+  // eslint-disable-next-line no-new-func
+  new Function('document', 'window', 'localStorage', source)(document, window, localStorage);
+  return {
+    html,
+    store,
+    parent,
+    chat: created.find(node => node.id === 'deep-chat'),
+    appended: container.children,
+    post: (data, event = {}) => listeners.message({ source: parent, origin: 'http://localhost:1880', data, ...event }),
+    reloads: () => reloads
+  };
+};
+
+describe('Deep Chat editor panel', function() {
+
+  it('never emits a raw closing script tag inside the panel script', function() {
+    ['http', 'websocket'].forEach(connectMode => {
+      const html = widget.panel({ ...httpBot, connectMode, introMessage: 'Hi' });
+      assert.lengthOf(html.split('</script>'), 3, `${connectMode} mode`);
+    });
+  });
+
+  it('is the bare widget, filling the page', function() {
+    const panel = runPanel(httpBot);
+    assert.notInclude(panel.html, 'Test page for the RedBot Deep Chat connector');
+    assert.notInclude(panel.html, 'codepen');
+    assert.lengthOf(panel.appended, 1);
+    assert.equal(panel.chat.style, 'width: 100%; height: 100%; border: none; border-radius: 0;');
+  });
+
+  it('wires the widget of an http bot like the test page does', function() {
+    const panel = runPanel({ ...httpBot, introMessage: 'Hi' });
+    const page = runPage({ ...httpBot, introMessage: 'Hi' });
+    const chatId = panel.store['redbot-deepchat-panel-my-bot'];
+
+    assert.deepEqual(panel.chat.connect, {
+      url: '/redbot/deepchat/my-bot',
+      method: 'POST',
+      additionalBodyProps: { chatId, userId: chatId }
+    });
+    ['requestBodyLimits', 'textInput', 'submitButtonStyles', 'introMessage', 'mixedFiles', 'images']
+      .forEach(name => assert.deepEqual(panel.chat[name], page.pageChat[name], name));
+  });
+
+  it('connects the widget of a WebSocket bot to the socket', function() {
+    const panel = runPanel(socketBot);
+    const chatId = panel.store['redbot-deepchat-panel-my-bot'];
+
+    assert.deepEqual(panel.chat.connect, {
+      url: 'ws://localhost:1880/redbot/deepchat/my-bot/ws?chatId=' + chatId + '&userId=' + chatId,
+      websocket: true
+    });
+    assert.isUndefined(panel.chat.mixedFiles);
+  });
+
+  it('keeps a conversation of its own, apart from the test page', function() {
+    // a socket per conversation: sharing the chat id with an open test page would close one of the two
+    const panel = runPanel(socketBot, { store: { 'redbot-deepchat-my-bot': 'chat-of-the-test-page' } });
+    assert.isString(panel.store['redbot-deepchat-panel-my-bot']);
+    assert.notEqual(panel.store['redbot-deepchat-panel-my-bot'], 'chat-of-the-test-page');
+    assert.notInclude(panel.chat.connect.url, 'chat-of-the-test-page');
+  });
+
+  it('resumes its conversation on reload', function() {
+    const panel = runPanel(httpBot, { store: { 'redbot-deepchat-panel-my-bot': 'chat-42' } });
+    assert.equal(panel.chat.connect.additionalBodyProps.chatId, 'chat-42');
+  });
+
+  it('starts a new conversation when the sidebar asks for it', function() {
+    const panel = runPanel(httpBot, { store: { 'redbot-deepchat-panel-my-bot': 'chat-42' } });
+    panel.post({ type: widget.PANEL_RESET });
+
+    assert.isUndefined(panel.store['redbot-deepchat-panel-my-bot']);
+    assert.equal(panel.reloads(), 1);
+  });
+
+  it('listens to the editor only', function() {
+    const panel = runPanel(httpBot, { store: { 'redbot-deepchat-panel-my-bot': 'chat-42' } });
+    panel.post({ type: widget.PANEL_RESET }, { source: {} });
+    panel.post({ type: widget.PANEL_RESET }, { origin: 'https://evil.example.com' });
+    panel.post({ type: 'something-else' });
+    panel.post(null);
+
+    assert.equal(panel.store['redbot-deepchat-panel-my-bot'], 'chat-42');
+    assert.equal(panel.reloads(), 0);
+  });
+});

@@ -99,6 +99,17 @@ describe('Deep Chat platform', function() {
     assert.include(response.body, '"/redbot/deepchat/test-bot"');
   });
 
+  it('serves the bare widget for the panel of the editor', async function() {
+    const response = await call(port, '/redbot/deepchat/test-bot/widget?view=panel');
+    assert.equal(response.statusCode, 200);
+    assert.include(response.headers['content-type'], 'text/html');
+    assert.include(response.body, "createElement('deep-chat')");
+    assert.include(response.body, '"/redbot/deepchat/test-bot"');
+    // its own conversation, and none of the test page around the widget
+    assert.include(response.body, '"redbot-deepchat-panel-"');
+    assert.notInclude(response.body, 'Test page for the RedBot Deep Chat connector');
+  });
+
   it('replies with 404 to the widget of another bot', async function() {
     const response = await call(port, '/redbot/deepchat/another-bot/widget');
     assert.equal(response.statusCode, 404);

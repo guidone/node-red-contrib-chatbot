@@ -36,7 +36,8 @@
   "node-red": {
     "version": ">=4.0.0",
     "plugins": {
-      "chatbot-launch-mission-control": "./plugins/chatbot-launch-mission-control.js"
+      "chatbot-launch-mission-control": "./plugins/chatbot-launch-mission-control.js",
+      "chatbot-deepchat-sidebar": "./plugins/chatbot-deepchat-sidebar.js"
     },
     "nodes": {
       "chatbot-redbot": "./nodes/chatbot-redbot.js",
