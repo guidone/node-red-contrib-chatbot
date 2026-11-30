@@ -236,6 +236,19 @@
 </code></pre>
 <p>Use <strong>ngrok</strong> to test the webhook locally during development.</p>
 <p><code>Telegram Receiver node</code> and <code>Telegram Sender node</code> have a double bot configuration for <em>development</em> and <em>production</em>. By default is used the <em>development</em> configuration. To use <em>production</em> configuration, edit <strong>Node-RED</strong> settings file (<em>settings.js</em>) and set the <em>environment</em> global variable to <em>“production”</em>. See <a href="https://app.notion.com/p/c0c2de46b48a4def837753c7e284b356">Deploying RedBot</a>  for more details.</p>
+<h2 id="reaction-events">Reaction events</h2>
+<p><code>Telegram Receiver node</code> sends reaction updates to its second output (events), in both polling and webhook mode. The bot must be an administrator of the group or channel to receive them. RedBot subscribes to <code>message_reaction</code> and <code>message_reaction_count</code> when it starts polling or sets the webhook: after upgrading, redeploy the flow to refresh an existing webhook subscription.</p>
+<p>When a user changes a reaction, the message has <code>payload.type = &quot;event&quot;</code> and <code>payload.eventType = &quot;reaction&quot;</code>, with these fields:</p>
+<ul>
+<li><p><code>chatId</code> and <code>messageId</code> (the message that was reacted to)</p>
+</li>
+<li><p><code>oldReaction</code> and <code>newReaction</code>, the Telegram reaction arrays before and after the change: compare them to tell whether a reaction was added, removed or changed</p>
+</li>
+<li><p><code>actor</code>, the user who reacted, or <code>actorChat</code> when the reaction was sent anonymously on behalf of a chat</p>
+</li>
+</ul>
+<p>Anonymous reaction totals (for example in channels) produce <code>payload.eventType = &quot;reaction-count&quot;</code> with <code>chatId</code>, <code>messageId</code> and <code>reactions</code> (Telegram&#39;s array of reaction types and totals). Counts can arrive late and don&#39;t say who reacted.</p>
+<p>Use <code>actor</code> or <code>actorChat</code> to know who reacted, not <code>payload.userId</code>. A reaction never counts as the answer to a sender node with <strong>Track</strong> enabled, and reactions are not stored in <strong>Mission Control</strong>. Telegram doesn&#39;t send updates for reactions set by the bot itself. The raw Telegram update is available in <code>originalMessage</code>.</p>
 </script>
 
 
