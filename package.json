@@ -165,6 +165,7 @@
     "stream-buffers": "^3.0.1",
     "streamifier": "^0.1.1",
     "subscriptions-transport-ws": "^0.9.16",
+    "telegram-bot-api": "^2.0.1",
     "underscore.string": "^3.3.4",
     "viber-bot": "^1.0.18",
     "ws": "^7.2.0"
