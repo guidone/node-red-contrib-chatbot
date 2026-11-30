@@ -28,3 +28,4 @@ marked **Accepted (documented retroactively)**.
 | 005 | [Node Documentation Is Generated from Notion](ADR%20005%20%E2%80%93%20Node%20Documentation%20Is%20Generated%20from%20Notion.md) | Accepted (documented retroactively) |
 | 006 | [Telegram Updates Through a Single Dispatcher](ADR%20006%20%E2%80%93%20Telegram%20Updates%20Through%20a%20Single%20Dispatcher.md) | Accepted |
 | 007 | [Telegram Poll Answers Through a Send-Time Registry](ADR%20007%20%E2%80%93%20Telegram%20Poll%20Answers%20Through%20a%20Send-Time%20Registry.md) | Accepted |
+| 008 | [Telegram Widget Queries Answered by the Flow with a Deadline Safety Net](ADR%20008%20%E2%80%93%20Telegram%20Widget%20Queries%20Answered%20by%20the%20Flow%20with%20a%20Deadline%20Safety%20Net.md) | Accepted |

@@ -1,0 +1,50 @@
+<script type="text/javascript">
+  $.RedBot.registerType('chatbot-widget-answer', {
+    category: $.RedBot.config.name,
+    color: '#FFCC66',
+    defaults: {
+      name: {
+        value: ''
+      },
+      answer: {
+        value: '',
+        validate: function(value) {
+          return value == null || new TextEncoder().encode(value).length <= 1024;
+        }
+      }
+    },
+    inputs: 1,
+    outputs: 1,
+    paletteLabel: 'Widget Answer',
+    icon: 'chatbot-widget.svg',
+    label: function() {
+      return this.name || 'Widget Answer';
+    }
+  });
+</script>
+
+<script type="text/x-red" data-template-name="chatbot-widget-answer">
+<div class="form-row">
+  <label for="node-input-name"><i class="icon-tag"></i> Name</label>
+  <input type="text" id="node-input-name" placeholder="Name">
+</div>
+<div class="form-row">
+  <label for="node-input-answer">Answer</label>
+  <textarea id="node-input-answer" placeholder="Up to 1024 bytes, i.e. {&quot;count&quot;: {{count}}}" style="width:70%;height:80px;"></textarea>
+</div>
+<div class="form-row">
+  <label>&nbsp;</label>
+  <div class="redbot-form-hint" style="display:inline-block;width:70%;">
+    Connect to the <code>widget-query</code> events of the <code>Telegram Receiver</code>. Empty: the answer is
+    <code>msg.payload.answer</code>, or no data
+  </div>
+</div>
+</script>
+
+<script type="text/x-red" data-help-name="chatbot-widget-answer"><p>Answer a query sent by a <strong>Telegram widget</strong> with <code>TelegramWidget.request()</code>. The queries arrive on the event output of the <code>Telegram Receiver</code> as <code>widget-query</code> events, with the text sent by the widget in <code>msg.payload.data</code>.</p>
+<p>The answer (up to 1024 bytes, supports chat context templating) is delivered only to the widget that sent the query, as the result of its <code>request()</code>: it doesn&#39;t change the widget state, use the <code>Widget node</code> in <em>Update the widget data</em> mode for that. When the answer is empty in the editor, it is taken from <code>msg.payload.answer</code> (objects are sent as JSON):</p>
+<pre><code class="language-javascript">msg.payload.answer = { count: 42 };
+return msg;
+</code></pre>
+<p>Telegram wants an answer within 15 seconds. If the flow doesn&#39;t answer in 12 seconds, RedBot answers with no data and logs a warning, so the widget can send the next query.</p>
+</script>

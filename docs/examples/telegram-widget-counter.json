@@ -1,0 +1,200 @@
+[
+  {
+    "id": "a1b2c3d4.widget",
+    "type": "tab",
+    "label": "Telegram widget counter",
+    "disabled": false,
+    "info": "A shared counter widget: /counter sends it, every tap on +1 (also from a forwarded copy) increments a counter kept in the flow context, answers the widget and updates the shared state everywhere.\n\nWidgets work only in the private chat with the bot, in production."
+  },
+  {
+    "id": "e5f6a7b8.bot",
+    "type": "chatbot-telegram-node",
+    "botname": "WidgetBot",
+    "polling": 1000,
+    "store": "",
+    "debug": false,
+    "skipMediaFiles": false,
+    "webHook": "",
+    "connectMode": "polling",
+    "storeMessages": true,
+    "enableMissionControl": false,
+    "inspectMessages": true,
+    "chatbotId": ""
+  },
+  {
+    "id": "c9d0e1f2.recv",
+    "type": "chatbot-telegram-receive",
+    "z": "a1b2c3d4.widget",
+    "x": 120,
+    "y": 120,
+    "wires": [
+      [
+        "a3b4c5d6.cmd"
+      ],
+      [
+        "b7c8d9e0.evt"
+      ]
+    ],
+    "bot": "e5f6a7b8.bot",
+    "botProduction": ""
+  },
+  {
+    "id": "a3b4c5d6.cmd",
+    "type": "chatbot-rules",
+    "z": "a1b2c3d4.widget",
+    "x": 300,
+    "y": 80,
+    "wires": [
+      [
+        "f1a2b3c4.state"
+      ]
+    ],
+    "name": "/counter",
+    "rules": [
+      {
+        "type": "command",
+        "command": "/counter"
+      }
+    ],
+    "outputs": 1
+  },
+  {
+    "id": "f1a2b3c4.state",
+    "type": "function",
+    "z": "a1b2c3d4.widget",
+    "x": 480,
+    "y": 80,
+    "wires": [
+      [
+        "d5e6f7a8.send"
+      ]
+    ],
+    "name": "Current count",
+    "func": "msg.payload.publicData = { count: flow.get('widgetCount') || 0 };\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "d5e6f7a8.send",
+    "type": "chatbot-widget",
+    "z": "a1b2c3d4.widget",
+    "x": 660,
+    "y": 80,
+    "wires": [
+      [
+        "e9f0a1b2.sender"
+      ]
+    ],
+    "name": "Counter widget",
+    "mode": "send",
+    "target": "message",
+    "html": "<style>\n  body { margin: 0; font-family: sans-serif; text-align: center; }\n  #count { font-size: 32px; margin: 8px 0; }\n  button { font-size: 16px; padding: 6px 18px; }\n</style>\n<div id=\"count\">0</div>\n<button id=\"plus\">+1</button>\n<script>\n  // only the APIs documented in https://core.telegram.org/bots/widgets\n  var W = window.TelegramWidget;\n  function show(json) {\n    var state = null;\n    try { state = JSON.parse(json); } catch (e) {}\n    document.querySelector('#count').innerHTML = String(state != null && state.count != null ? state.count : 0);\n  }\n  document.querySelector('#plus').addEventListener('click', function() {\n    // the answer of the flow is shown at once, the shared state of the other copies follows\n    W.request('inc').then(function(answer) { show(answer.result); }, function() {});\n  });\n  W.onEvent('publicDataChanged', function() { show(W.publicData); });\n  W.watchPublicData();\n  show(W.publicData);\n</script>",
+    "width": "",
+    "height": "90",
+    "publicData": "",
+    "chatData": "",
+    "caption": "Tap +1, forward it to a friend",
+    "allowQueries": true,
+    "isShared": true,
+    "widgetId": "",
+    "widgetMessageId": "",
+    "cacheTime": ""
+  },
+  {
+    "id": "b7c8d9e0.evt",
+    "type": "chatbot-rules",
+    "z": "a1b2c3d4.widget",
+    "x": 300,
+    "y": 200,
+    "wires": [
+      [
+        "c3d4e5f6.inc"
+      ]
+    ],
+    "name": "widget-query",
+    "rules": [
+      {
+        "type": "messageEvent",
+        "event": "widget-query"
+      }
+    ],
+    "outputs": 1
+  },
+  {
+    "id": "c3d4e5f6.inc",
+    "type": "function",
+    "z": "a1b2c3d4.widget",
+    "x": 480,
+    "y": 200,
+    "wires": [
+      [
+        "a7b8c9d0.answer",
+        "b1c2d3e4.update"
+      ]
+    ],
+    "name": "Increment",
+    "func": "const count = (flow.get('widgetCount') || 0) + (msg.payload.data === 'inc' ? 1 : 0);\nflow.set('widgetCount', count);\n// keep the widget-query payload (widgetQueryId, widgetId), add the answer and the new state\nmsg.payload.answer = { count };\nmsg.payload.publicData = { count };\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "a7b8c9d0.answer",
+    "type": "chatbot-widget-answer",
+    "z": "a1b2c3d4.widget",
+    "x": 680,
+    "y": 180,
+    "wires": [
+      [
+        "e9f0a1b2.sender"
+      ]
+    ],
+    "name": "",
+    "answer": ""
+  },
+  {
+    "id": "b1c2d3e4.update",
+    "type": "chatbot-widget",
+    "z": "a1b2c3d4.widget",
+    "x": 680,
+    "y": 240,
+    "wires": [
+      [
+        "e9f0a1b2.sender"
+      ]
+    ],
+    "name": "Update everywhere",
+    "mode": "update",
+    "target": "shared",
+    "html": "",
+    "width": "",
+    "height": "",
+    "publicData": "",
+    "chatData": "",
+    "caption": "",
+    "allowQueries": false,
+    "isShared": false,
+    "widgetId": "",
+    "widgetMessageId": "",
+    "cacheTime": "5"
+  },
+  {
+    "id": "e9f0a1b2.sender",
+    "type": "chatbot-telegram-send",
+    "z": "a1b2c3d4.widget",
+    "x": 900,
+    "y": 160,
+    "wires": [],
+    "bot": "e5f6a7b8.bot",
+    "botProduction": "",
+    "track": false,
+    "passThrough": false,
+    "errorOutput": false,
+    "outputs": 0
+  }
+]

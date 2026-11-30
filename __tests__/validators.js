@@ -1,4 +1,5 @@
 var _ = require('lodash');
+var crypto = require('crypto');
 var assert = require('chai').assert;
 var validators = require('../lib/helpers/validators');
 
@@ -335,6 +336,90 @@ describe('Validators', function() {
     assert.include(validators.pollErrors(poll({ description: 'x'.repeat(1025) })).description, 'at most 1024');
     assert.include(validators.pollErrors(poll({ openPeriod: NaN })).openPeriod, 'from 5 to 2628000');
     assert.equal(validators.pollErrors(poll({ closeDate: NaN })).closeDate, 'Invalid close date');
+  });
+
+  it('validates a widget', () => {
+    const widget = (overrides = {}) => ({
+      html: '<div id="count">0</div><script>TelegramWidget.ready();</script>',
+      width: 0,
+      height: 120,
+      publicData: '{"count":0}',
+      chatData: null,
+      caption: 'Counter',
+      allowQueries: true,
+      isShared: true,
+      widgetId: null,
+      ...overrides
+    });
+    const errors = overrides => validators.widgetErrors(widget(overrides)) || {};
+
+    assert.isNull(validators.widgetErrors(widget()));
+    assert.isNull(validators.widgetErrors(widget({
+      publicData: 'x'.repeat(1024),
+      chatData: 'x'.repeat(1024),
+      caption: 'x'.repeat(1024)
+    })));
+    // empty data clears the state
+    assert.isNull(validators.widgetErrors(widget({ publicData: '', chatData: '' })));
+    // a shared widget sent again
+    assert.isNull(validators.widgetErrors({ widgetId: 'widget-1', chatData: '{}', caption: null }));
+
+    assert.equal(errors({ html: null }).html, 'Missing widget HTML');
+    assert.equal(errors({ html: '' }).html, 'Missing widget HTML');
+    assert.include(errors({ html: 'a\u0000b' }).html, 'NUL');
+    // the size limit is in bytes, the compressed limit is checked as well
+    assert.isUndefined(errors({ html: 'x'.repeat(32768) }).html);
+    assert.include(errors({ html: 'x'.repeat(32769) }).html, 'at most 32768 bytes (UTF-8), it is 32769');
+    assert.include(errors({ html: 'è'.repeat(16385) }).html, 'it is 32770');
+    assert.include(errors({ html: crypto.randomBytes(6000).toString('base64') }).html, 'at most 4096 bytes once compressed');
+    assert.include(errors({ width: -1 }).width, 'whole number of pixels');
+    assert.include(errors({ height: 1.5 }).height, 'whole number of pixels');
+    assert.include(errors({ height: NaN }).height, 'whole number of pixels');
+    assert.include(errors({ publicData: 'è'.repeat(513) }).publicData, 'at most 1024 bytes (UTF-8), it is 1026');
+    assert.include(errors({ publicData: { count: 0 } }).publicData, 'must be a string');
+    assert.include(errors({ chatData: 'x'.repeat(1025) }).chatData, 'at most 1024 bytes');
+    assert.include(errors({ caption: 'x'.repeat(1025) }).caption, 'at most 1024 characters');
+    assert.equal(errors({ widgetId: '', html: null }).widgetId, 'Missing widget id');
+    assert.include(errors({ widgetId: 'widget-1' }).html, 'not both');
+  });
+
+  it('validates a widget data update', () => {
+    const errors = update => validators.widgetDataErrors(update) || {};
+
+    assert.isNull(validators.widgetDataErrors({ widgetMessageId: 77, publicData: '{"count":1}' }));
+    assert.isNull(validators.widgetDataErrors({ widgetMessageId: 77, chatData: '' }));
+    assert.isNull(validators.widgetDataErrors({ inlineMessageId: 'inline-1', publicData: '{}', chatData: '{}' }));
+    assert.isNull(validators.widgetDataErrors({ widgetId: 'widget-1', publicData: '{"count":1}', cacheTime: 5 }));
+    assert.isNull(validators.widgetDataErrors({ widgetId: 'widget-1', publicData: '', cacheTime: 3600 }));
+
+    assert.include(errors({ publicData: '{}' }).widgetMessageId, 'Missing the widget to update');
+    assert.include(errors({ widgetMessageId: 77, widgetId: 'widget-1', publicData: '{}' }).widgetMessageId, 'only one');
+    assert.include(errors({ widgetMessageId: 77, inlineMessageId: 'inline-1', publicData: '{}' }).widgetMessageId, 'only one');
+    assert.equal(errors({ widgetMessageId: NaN, publicData: '{}' }).widgetMessageId, 'Invalid message id');
+    assert.equal(errors({ widgetMessageId: 0, publicData: '{}' }).widgetMessageId, 'Invalid message id');
+    assert.equal(errors({ inlineMessageId: '', publicData: '{}' }).inlineMessageId, 'Invalid inline message id');
+    assert.include(errors({ widgetMessageId: 77 }).publicData, 'Nothing to update');
+    assert.include(errors({ widgetMessageId: 77, publicData: '{}', cacheTime: 10 }).cacheTime, 'only to shared widgets');
+    assert.equal(errors({ widgetId: '', publicData: '{}' }).widgetId, 'Missing widget id');
+    assert.include(errors({ widgetId: 'widget-1' }).publicData, 'Missing public data');
+    assert.include(errors({ widgetId: 'widget-1', publicData: '{}', chatData: '{}' }).chatData, 'single message');
+    assert.include(errors({ widgetId: 'widget-1', publicData: '{}', cacheTime: 4 }).cacheTime, 'from 5 to 3600');
+    assert.include(errors({ widgetId: 'widget-1', publicData: '{}', cacheTime: 3601 }).cacheTime, 'from 5 to 3600');
+    assert.include(errors({ widgetMessageId: 77, publicData: 'x'.repeat(1025) }).publicData, 'at most 1024 bytes');
+    assert.include(errors({ widgetMessageId: 77, chatData: 'x'.repeat(1025) }).chatData, 'at most 1024 bytes');
+  });
+
+  it('validates a widget query answer', () => {
+    const errors = answer => validators.widgetAnswerErrors(answer) || {};
+
+    assert.isNull(validators.widgetAnswerErrors({ widgetQueryId: 'query-1', data: '{"count":1}' }));
+    assert.isNull(validators.widgetAnswerErrors({ widgetQueryId: 'query-1', data: null }));
+    assert.isNull(validators.widgetAnswerErrors({ widgetQueryId: 'query-1', data: '' }));
+    assert.isNull(validators.widgetAnswerErrors({ widgetQueryId: 'query-1', data: 'x'.repeat(1024) }));
+
+    assert.include(errors({ widgetQueryId: null }).widgetQueryId, 'Missing widget query id');
+    assert.include(errors({ widgetQueryId: '' }).widgetQueryId, 'Missing widget query id');
+    assert.include(errors({ widgetQueryId: 'query-1', data: 'x'.repeat(1025) }).data, 'at most 1024 bytes');
   });
 
 });

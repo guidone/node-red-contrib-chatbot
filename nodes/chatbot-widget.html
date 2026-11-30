@@ -1,0 +1,332 @@
+<script type="text/javascript">
+  (function() {
+    var HTML_MAX_BYTES = 32768;
+    var HTML_MAX_COMPRESSED_BYTES = 4096;
+    var DATA_MAX_BYTES = 1024;
+
+    var byteLength = function(value) {
+      return new TextEncoder().encode(value || '').length;
+    };
+    var isBlankOrVariable = function(value) {
+      var trimmed = $.trim(value);
+      return trimmed === '' || $.RedBot.validate.isVariable(trimmed);
+    };
+    var isPixels = function(value) {
+      return isBlankOrVariable(value) || /^\s*\d+\s*$/.test(value);
+    };
+    var isData = function(value) {
+      return value == null || byteLength(value) <= DATA_MAX_BYTES;
+    };
+
+    // The starting point of a new widget: a card styled with Tailwind CSS classes and a button that sends
+    // some data to the bot. A widget can't load external files (no Tailwind CDN), the utilities used are
+    // inlined with the Tailwind v3 values. In this template literal "\\:" is the "\:" of the CSS selectors
+    // and "<\/script>" keeps the editor's script tag open
+    var DEFAULT_HTML = `<style>
+  /* Tailwind CSS utilities used below (v3 values), inlined: a widget can't load the Tailwind CDN */
+  *,::before,::after{box-sizing:border-box;margin:0;border:0 solid}
+  body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+  button{font:inherit;cursor:pointer}
+  .flex{display:flex}.items-center{align-items:center}.justify-center{justify-content:center}.gap-3{gap:.75rem}
+  .w-full{width:100%}.w-10{width:2.5rem}.h-10{height:2.5rem}.shrink-0{flex-shrink:0}
+  .p-4{padding:1rem}.px-4{padding-left:1rem;padding-right:1rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}
+  .mt-2{margin-top:.5rem}.mt-4{margin-top:1rem}
+  .rounded-full{border-radius:9999px}.rounded-lg{border-radius:.5rem}.rounded-xl{border-radius:.75rem}
+  .shadow-sm{box-shadow:0 1px 2px 0 rgba(0,0,0,.05)}
+  .text-xs{font-size:.75rem;line-height:1rem}.text-sm{font-size:.875rem;line-height:1.25rem}
+  .text-lg{font-size:1.125rem;line-height:1.75rem}.text-center{text-align:center}
+  .font-medium{font-weight:500}.font-semibold{font-weight:600}
+  .bg-white{background-color:#fff}.bg-sky-100{background-color:#e0f2fe}.bg-sky-500{background-color:#0ea5e9}
+  .text-white{color:#fff}.text-slate-500{color:#64748b}.text-slate-900{color:#0f172a}.text-sky-700{color:#0369a1}
+  .opacity-50{opacity:.5}
+  .transition-colors{transition-property:color,background-color;transition-duration:.15s}
+  .active\\:bg-sky-600:active{background-color:#0284c7}
+  .dark .dark\\:bg-slate-800{background-color:#1e293b}.dark .dark\\:bg-sky-900{background-color:#0c4a6e}
+  .dark .dark\\:text-slate-100{color:#f1f5f9}.dark .dark\\:text-slate-400{color:#94a3b8}
+  .dark .dark\\:text-sky-300{color:#7dd3fc}
+</style>
+<div id="root">
+  <div class="p-4 rounded-xl shadow-sm bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-semibold bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-300">RB</div>
+      <div>
+        <div class="text-lg font-semibold">Hello from RedBot</div>
+        <div class="text-sm text-slate-500 dark:text-slate-400">Tap the button to send some data to the bot</div>
+      </div>
+    </div>
+    <button id="send" class="mt-4 w-full rounded-lg px-4 py-2 text-sm font-medium text-white bg-sky-500 active:bg-sky-600 transition-colors">Send to the bot</button>
+    <div id="result" class="mt-2 text-xs text-center text-slate-500 dark:text-slate-400"></div>
+  </div>
+</div>
+<script>
+  var W = window.TelegramWidget;
+  var button = document.querySelector('#send');
+  var result = document.querySelector('#result');
+  var escape = function(text) {
+    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  };
+  // follow the light / dark theme of the Telegram app
+  var theme = function() {
+    document.querySelector('#root').classList.toggle('dark', W.colorScheme === 'dark');
+  };
+  button.addEventListener('click', function() {
+    button.classList.add('opacity-50');
+    result.innerHTML = 'Sending...';
+    // 1-64 bytes: the flow gets this text in msg.payload.data of a "widget-query" event
+    W.request(JSON.stringify({ action: 'hello', value: 42 })).then(function(answer) {
+      // the answer of the Widget Answer node, null if the flow didn't answer
+      result.innerHTML = answer.result != null ? 'The bot answered: ' + escape(answer.result) : 'Sent!';
+    }, function(error) {
+      result.innerHTML = 'Not sent: ' + escape(error.code);
+    }).then(function() {
+      button.classList.remove('opacity-50');
+    });
+  });
+  W.onEvent('themeChanged', theme);
+  theme();
+<\/script>
+`;
+
+    $.RedBot.registerType('chatbot-widget', {
+      category: $.RedBot.config.name,
+      color: '#FFCC66',
+      defaults: {
+        name: {
+          value: ''
+        },
+        mode: {
+          value: 'send'
+        },
+        target: {
+          value: 'message'
+        },
+        html: {
+          value: DEFAULT_HTML,
+          validate: function(value) {
+            return value == null || byteLength(value) <= HTML_MAX_BYTES;
+          }
+        },
+        width: {
+          value: '',
+          validate: isPixels
+        },
+        height: {
+          value: '',
+          validate: isPixels
+        },
+        publicData: {
+          value: '',
+          validate: isData
+        },
+        chatData: {
+          value: '',
+          validate: isData
+        },
+        caption: {
+          value: '',
+          validate: function(value) {
+            return value == null || value.length <= 1024;
+          }
+        },
+        // the default widget sends data to the bot
+        allowQueries: {
+          value: true
+        },
+        isShared: {
+          value: false
+        },
+        widgetId: {
+          value: ''
+        },
+        widgetMessageId: {
+          value: ''
+        },
+        cacheTime: {
+          value: '',
+          validate: function(value) {
+            if (isBlankOrVariable(value)) {
+              return true;
+            }
+            return /^\s*\d+\s*$/.test(value) && Number(value) >= 5 && Number(value) <= 3600;
+          }
+        }
+      },
+      inputs: 1,
+      outputs: 1,
+      paletteLabel: 'Widget',
+      icon: 'chatbot-widget.svg',
+      label: function() {
+        if (this.name) {
+          return this.name;
+        }
+        if (this.mode === 'update') {
+          return 'Widget data';
+        }
+        return this.mode === 'shared' ? 'Shared widget' : 'Widget';
+      },
+      oneditprepare: function() {
+        var node = this;
+        var updateSize = function() {
+          var html = node.editor.getValue();
+          var bytes = byteLength(html);
+          var text = bytes + ' / ' + HTML_MAX_BYTES + ' bytes';
+          $('#node-input-html-size')
+            .text(text)
+            .toggleClass('redbot-widget-size-error', bytes > HTML_MAX_BYTES);
+          // the browser compresses with the default level, Telegram checks zlib level 9: an estimate
+          if (typeof CompressionStream === 'undefined' || bytes === 0 || bytes > HTML_MAX_BYTES) {
+            return;
+          }
+          var stream = new Blob([html]).stream().pipeThrough(new CompressionStream('deflate'));
+          new Response(stream).arrayBuffer().then(function(buffer) {
+            if (node.editor == null || node.editor.getValue() !== html) {
+              return;
+            }
+            $('#node-input-html-size')
+              .text(text + ', about ' + buffer.byteLength + ' / ' + HTML_MAX_COMPRESSED_BYTES + ' compressed')
+              .toggleClass('redbot-widget-size-error', buffer.byteLength > HTML_MAX_COMPRESSED_BYTES);
+          });
+        };
+        var toggle = function() {
+          var mode = $('#node-input-mode').val();
+          var shared = $('#node-input-target').val() === 'shared';
+          var update = mode === 'update';
+          $('.form-row-send').toggle(mode === 'send');
+          $('.form-row-caption').toggle(mode !== 'update');
+          $('.form-row-update').toggle(update);
+          $('.form-row-widget-id').toggle(mode === 'shared' || (update && shared));
+          $('.form-row-message-id').toggle(update && !shared);
+          $('.form-row-public-data').toggle(mode === 'send' || update);
+          $('.form-row-chat-data').toggle(mode === 'shared' || mode === 'send' || (update && !shared));
+          $('.form-row-cache-time').toggle(update && shared);
+          if (mode === 'send' && node.editor != null) {
+            node.editor.resize();
+          }
+        };
+
+        this.editor = RED.editor.createEditor({
+          id: 'node-input-html-editor',
+          mode: 'ace/mode/html',
+          value: $('#node-input-html').val()
+        });
+        var sizeTimer = null;
+        this.editor.getSession().on('change', function() {
+          clearTimeout(sizeTimer);
+          sizeTimer = setTimeout(updateSize, 300);
+        });
+        updateSize();
+
+        $('#node-input-mode, #node-input-target').on('change', toggle);
+        toggle();
+      },
+      oneditsave: function() {
+        // kept in the other modes too (the node ignores it there), switching mode doesn't lose the code
+        $('#node-input-html').val(this.editor.getValue());
+        this.editor.destroy();
+        delete this.editor;
+      },
+      oneditcancel: function() {
+        this.editor.destroy();
+        delete this.editor;
+      }
+    });
+  })();
+</script>
+
+<script type="text/x-red" data-template-name="chatbot-widget">
+<style>
+  .redbot-widget-size-error { color: #d6615f; font-weight: bold; }
+</style>
+<div class="form-row">
+  <label for="node-input-name"><i class="icon-tag"></i> Name</label>
+  <input type="text" id="node-input-name" placeholder="Name">
+</div>
+<div class="form-row">
+  <label for="node-input-mode">Mode</label>
+  <select id="node-input-mode">
+    <option value="send">Send a new widget</option>
+    <option value="shared">Send a shared widget again</option>
+    <option value="update">Update the widget data</option>
+  </select>
+</div>
+<div class="form-row form-row-send">
+  <label for="node-input-html-editor">HTML</label>
+  <input type="hidden" id="node-input-html">
+  <div style="height: 250px; min-height: 150px;" class="node-text-editor" id="node-input-html-editor"></div>
+  <div class="redbot-form-hint">
+    One self-contained document with inline CSS and JavaScript, no network and no external files.
+    Not templated: put the dynamic content in the public or chat data. Empty to use <code>msg.payload.html</code>.
+    <span id="node-input-html-size"></span>
+  </div>
+</div>
+<div class="form-row form-row-send">
+  <label for="node-input-width">Width</label>
+  <input type="text" id="node-input-width" placeholder="Pixels, empty for automatic" style="width:30%;">
+  <span style="display:inline-block;width:20px;"></span>
+  <label for="node-input-height" style="width:auto;">Height</label>
+  <input type="text" id="node-input-height" placeholder="50-600 pixels" style="width:30%;">
+</div>
+<div class="form-row form-row-checkbox form-row-send">
+  <label for="node-input-allowQueries">&nbsp;</label>
+  <input type="checkbox" value="true" id="node-input-allowQueries"> Widget can send queries to the bot
+</div>
+<div class="form-row form-row-checkbox form-row-send">
+  <label for="node-input-isShared">&nbsp;</label>
+  <input type="checkbox" value="true" id="node-input-isShared"> Shared: one state for all its copies
+</div>
+<div class="form-row form-row-update">
+  <label for="node-input-target">Update</label>
+  <select id="node-input-target">
+    <option value="message">A widget message</option>
+    <option value="shared">A shared widget, everywhere</option>
+  </select>
+</div>
+<div class="form-row form-row-widget-id">
+  <label for="node-input-widgetId">Widget ID</label>
+  <input type="text" id="node-input-widgetId" placeholder="{{widgetId}}">
+</div>
+<div class="form-row form-row-message-id">
+  <label for="node-input-widgetMessageId">Message ID</label>
+  <input type="text" id="node-input-widgetMessageId" placeholder="{{widgetMessageId}}">
+</div>
+<div class="form-row form-row-update">
+  <label>&nbsp;</label>
+  <div class="redbot-form-hint" style="display:inline-block;width:70%;">
+    Empty: the widget in <code>msg.payload</code> or, in reply to a <code>widget-query</code> event, the widget that sent the query
+  </div>
+</div>
+<div class="form-row form-row-public-data">
+  <label for="node-input-publicData">Public data</label>
+  <textarea id="node-input-publicData" placeholder="Up to 1024 bytes, i.e. {&quot;count&quot;: {{count}}}" style="width:70%;height:50px;"></textarea>
+</div>
+<div class="form-row form-row-chat-data">
+  <label for="node-input-chatData">Chat data</label>
+  <textarea id="node-input-chatData" placeholder="State of this message only, up to 1024 bytes" style="width:70%;height:50px;"></textarea>
+</div>
+<div class="form-row form-row-cache-time">
+  <label for="node-input-cacheTime">Refresh</label>
+  <input type="text" id="node-input-cacheTime" placeholder="Seconds from 5 to 3600, default 30">
+</div>
+<div class="form-row form-row-caption">
+  <label for="node-input-caption">Caption</label>
+  <textarea id="node-input-caption" placeholder="Optional caption (max 1024 characters)" maxlength="1024" style="width:70%;height:50px;"></textarea>
+</div>
+</script>
+
+<script type="text/x-red" data-help-name="chatbot-widget"><p>Send an interactive <strong>widget</strong> to a <strong>Telegram</strong> chat: an HTML document, with inline CSS and JavaScript, rendered in the chat bubble. See the Telegram <a href="https://core.telegram.org/bots/widgets">widgets guide</a> for the <code>TelegramWidget</code> JavaScript API. In production widgets work only in the private chat with the bot.</p>
+<p>The node has three modes:</p>
+<ul>
+<li><strong>Send a new widget</strong>: the HTML (up to 32768 bytes, 4096 once compressed), the size, the <em>public data</em> and the <em>chat data</em> (the widget state, up to 1024 bytes each, usually JSON). Enable <em>queries</em> to let the widget call <code>TelegramWidget.request()</code>. A <em>shared</em> widget has one state for the message, its forwards and the copies sent again: its id is stored in the chat context as <code>{{widgetId}}</code>.</li>
+<li><strong>Send a shared widget again</strong>: by widget id, with its own chat data.</li>
+<li><strong>Update the widget data</strong>: the public and chat data of a message (<code>{{widgetMessageId}}</code>) or the public data of a shared widget everywhere it is shown. The widget code can&#39;t be changed.</li>
+</ul>
+<p>The HTML is not templated, the other fields support chat context templating, for example <code>{"count": {{count}}}</code>. Empty fields are taken from <code>msg.payload</code>:</p>
+<pre><code class="language-javascript">msg.payload = {
+  html: &#39;&lt;div&gt;...&lt;/div&gt;&lt;script&gt;...&lt;/script&gt;&#39;,
+  publicData: { count: 0 }, // objects are sent as JSON
+  caption: &#39;Counter&#39;
+};
+return msg;
+</code></pre>
+<p>The queries of a widget arrive on the event output of the <code>Telegram Receiver</code> as <code>widget-query</code> events: answer each one within 15 seconds with the <code>Widget Answer</code> node. In reply to a <code>widget-query</code> event, the <em>Update the widget data</em> mode updates the widget that sent the query when the message id or the widget id are empty.</p>
+</script>

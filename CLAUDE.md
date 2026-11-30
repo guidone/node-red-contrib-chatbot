@@ -64,6 +64,10 @@ Key patterns are documented as ADRs:
 - Telegram poll answers and poll updates carry no chat id: the chat is recovered
   from an in-memory **registry of the polls sent by the bot** —
   [ADR 007](<docs/architecture/decisions/ADR 007 – Telegram Poll Answers Through a Send-Time Registry.md>).
+- Telegram widget queries are answered by the flow (Widget Answer node), with a
+  platform **safety net that answers with no data at 12 s**, before Telegram's
+  15 s deadline —
+  [ADR 008](<docs/architecture/decisions/ADR 008 – Telegram Widget Queries Answered by the Flow with a Deadline Safety Net.md>).
 
 ## Documentation
 
