@@ -140,7 +140,7 @@ describe('Telegram reaction updates', () => {
     assert.equal(message.payload.eventType, 'reaction');
     assert.deepEqual(message.payload.actorChat, update.actor_chat);
     assert.isUndefined(message.payload.actor);
-    assert.equal(message.payload.userId, 'telegram:reaction-chat:42');
+    assert.equal(message.payload.userId, '42');
     assert.deepEqual(message.originalMessage.actor_chat, update.actor_chat);
   });
 
@@ -153,7 +153,7 @@ describe('Telegram reaction updates', () => {
     assert.equal(message.payload.messageId, 88);
     assert.deepEqual(message.payload.reactions, update.reactions);
     assert.isUndefined(message.payload.actor);
-    assert.equal(message.payload.userId, 'telegram:reaction-chat:42');
+    assert.equal(message.payload.userId, '42');
     const regular = await receive(server, () => webhook(server, { message: normal() }));
     assert.equal(regular.payload.type, 'message');
     assert.equal(regular.originalMessage.from.id, 17);
