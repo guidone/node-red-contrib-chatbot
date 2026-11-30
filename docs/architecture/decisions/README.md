@@ -27,3 +27,4 @@ marked **Accepted (documented retroactively)**.
 | 004 | [WebSocket Endpoints in ChatExpress](ADR%20004%20%E2%80%93%20WebSocket%20Endpoints%20in%20ChatExpress.md) | Accepted |
 | 005 | [Node Documentation Is Generated from Notion](ADR%20005%20%E2%80%93%20Node%20Documentation%20Is%20Generated%20from%20Notion.md) | Accepted (documented retroactively) |
 | 006 | [Telegram Updates Through a Single Dispatcher](ADR%20006%20%E2%80%93%20Telegram%20Updates%20Through%20a%20Single%20Dispatcher.md) | Accepted |
+| 007 | [Telegram Poll Answers Through a Send-Time Registry](ADR%20007%20%E2%80%93%20Telegram%20Poll%20Answers%20Through%20a%20Send-Time%20Registry.md) | Accepted |

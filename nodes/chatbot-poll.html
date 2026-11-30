@@ -1,0 +1,257 @@
+<script type="text/javascript">
+  $.RedBot.registerType('chatbot-poll', {
+    category: $.RedBot.config.name,
+    color: '#FFCC66',
+    defaults: {
+      name: {
+        value: ''
+      },
+      pollType: {
+        value: 'regular'
+      },
+      question: {
+        value: '',
+        validate: function(value) {
+          return value == null || value.length <= 300;
+        }
+      },
+      options: {
+        value: [],
+        validate: function(options) {
+          // no options: they come from msg.payload
+          if (!Array.isArray(options) || options.length === 0) {
+            return true;
+          }
+          if (options.length > 12) {
+            return false;
+          }
+          if (this.pollType === 'quiz' && !options.some(function(option) { return option.correct === true; })) {
+            return false;
+          }
+          return options.every(function(option) {
+            return typeof option.text === 'string' && $.trim(option.text) !== '' && option.text.length <= 100;
+          });
+        }
+      },
+      isAnonymous: {
+        value: false
+      },
+      allowsMultipleAnswers: {
+        value: false
+      },
+      allowsRevoting: {
+        value: true
+      },
+      shuffleOptions: {
+        value: false
+      },
+      hideResultsUntilCloses: {
+        value: false
+      },
+      allowAddingOptions: {
+        value: false
+      },
+      explanation: {
+        value: '',
+        validate: function(value) {
+          return value == null || value.length <= 200;
+        }
+      },
+      description: {
+        value: '',
+        validate: function(value) {
+          return value == null || value.length <= 1024;
+        }
+      },
+      closeMode: {
+        value: 'never'
+      },
+      openPeriod: {
+        value: '',
+        validate: function(value) {
+          var trimmed = $.trim(value);
+          if (trimmed === '' || $.RedBot.validate.isVariable(trimmed)) {
+            return true;
+          }
+          return /^\d+$/.test(trimmed) && Number(trimmed) >= 5 && Number(trimmed) <= 2628000;
+        }
+      },
+      closeDate: {
+        value: ''
+      }
+    },
+    inputs: 1,
+    outputs: 1,
+    paletteLabel: 'Poll',
+    icon: 'chatbot-poll.svg',
+    label: function() {
+      return this.name || (this.pollType === 'quiz' ? 'Quiz' : 'Poll');
+    },
+    oneditsave: function() {
+      var node = this;
+      var isQuiz = $('#node-input-pollType').val() === 'quiz';
+      var items = $('#node-input-options-container').editableList('items');
+      var idx;
+      node.options = [];
+      for (idx = 0; idx < items.length; idx++) {
+        var container = $(items[idx]);
+        var text = $('input[name=text]', container).val();
+        if ($.trim(text) !== '') {
+          node.options.push({
+            text: text,
+            correct: isQuiz && $('input[name=correct]', container).is(':checked')
+          });
+        }
+      }
+      // one closing mode at a time: the editor values are read after oneditsave
+      var closeMode = $('#node-input-closeMode').val();
+      if (closeMode !== 'openPeriod') {
+        $('#node-input-openPeriod').val('');
+      }
+      if (closeMode !== 'closeDate') {
+        $('#node-input-closeDate').val('');
+      }
+    },
+    oneditprepare: function() {
+      var isQuiz = function() {
+        return $('#node-input-pollType').val() === 'quiz';
+      };
+      var toggle = function() {
+        var quiz = isQuiz();
+        var anonymous = $('#node-input-isAnonymous').is(':checked');
+        var closeMode = $('#node-input-closeMode').val();
+        $('.form-row-quiz-only').toggle(quiz);
+        $('.form-row-poll-only').toggle(!quiz);
+        // users can add options only to non-anonymous polls
+        $('.form-row-adding-options').toggle(!quiz && !anonymous);
+        $('.form-row-anonymous-hint').toggle(anonymous);
+        $('#node-input-options-container input[name=correct]').toggle(quiz);
+        $('.form-row-openPeriod').toggle(closeMode === 'openPeriod');
+        $('.form-row-closeDate').toggle(closeMode === 'closeDate');
+      };
+
+      $('#node-input-options-container')
+        .css('min-height', '200px')
+        .css('min-width', '450px')
+        .editableList({
+          addButton: 'Add option',
+          addItem: function(container, i, item) {
+            var row = $('<div/>').appendTo(container);
+            $('<input type="checkbox" name="correct" title="Correct answer"/>')
+              .css({ width: 'auto', margin: '0 10px 0 0', verticalAlign: 'middle' })
+              .prop('checked', item.correct === true)
+              .toggle(isQuiz())
+              .appendTo(row);
+            $('<input type="text" name="text" placeholder="Option (max 100 characters)" maxlength="100"/>')
+              .css({ width: '85%' })
+              .val(item.text != null ? item.text : '')
+              .appendTo(row);
+          },
+          removable: true,
+          sortable: true
+        });
+
+      var options = this.options || [];
+      var idx;
+      for (idx = 0; idx < options.length; idx++) {
+        $('#node-input-options-container').editableList('addItem', options[idx]);
+      }
+
+      $('#node-input-pollType, #node-input-closeMode, #node-input-isAnonymous').on('change', toggle);
+      toggle();
+    }
+  });
+</script>
+
+<script type="text/x-red" data-template-name="chatbot-poll">
+<div class="form-row">
+  <label for="node-input-name"><i class="icon-tag"></i> Name</label>
+  <input type="text" id="node-input-name" placeholder="Name">
+</div>
+<div class="form-row">
+  <label for="node-input-pollType">Type</label>
+  <select id="node-input-pollType">
+    <option value="regular">Poll</option>
+    <option value="quiz">Quiz</option>
+  </select>
+</div>
+<div class="form-row">
+  <label for="node-input-question">Question</label>
+  <input type="text" id="node-input-question" placeholder="Question (max 300 characters)" maxlength="300">
+</div>
+<div class="form-row form-row-label" style="margin-bottom:0;">
+  <label><span>Options</span></label>
+  <span class="form-row-quiz-only redbot-form-hint">Tick the correct answers</span>
+</div>
+<div class="form-row node-input-rule-container-row">
+  <ol id="node-input-options-container"></ol>
+</div>
+<div class="form-row form-row-quiz-only">
+  <label for="node-input-explanation">Explanation</label>
+  <textarea id="node-input-explanation" placeholder="Shown after a wrong answer (max 200 characters)" maxlength="200" style="width:70%;height:50px;"></textarea>
+</div>
+<div class="form-row">
+  <label for="node-input-description">Description</label>
+  <textarea id="node-input-description" placeholder="Optional description (max 1024 characters)" maxlength="1024" style="width:70%;height:50px;"></textarea>
+</div>
+<div class="form-row form-row-checkbox">
+  <label for="node-input-isAnonymous">Voting</label>
+  <input type="checkbox" value="true" id="node-input-isAnonymous"> Anonymous
+</div>
+<div class="form-row form-row-anonymous-hint">
+  <label>&nbsp;</label>
+  <div class="redbot-form-hint" style="display:inline-block;width:70%;">
+    Telegram sends the answers of non-anonymous polls only: the flow gets no <code>poll-answer</code> events
+  </div>
+</div>
+<div class="form-row form-row-checkbox">
+  <label for="node-input-allowsMultipleAnswers">&nbsp;</label>
+  <input type="checkbox" value="true" id="node-input-allowsMultipleAnswers"> Multiple answers
+</div>
+<div class="form-row form-row-checkbox form-row-poll-only">
+  <label for="node-input-allowsRevoting">&nbsp;</label>
+  <input type="checkbox" value="true" id="node-input-allowsRevoting"> Users can change their vote
+</div>
+<div class="form-row form-row-checkbox form-row-adding-options">
+  <label for="node-input-allowAddingOptions">&nbsp;</label>
+  <input type="checkbox" value="true" id="node-input-allowAddingOptions"> Users can add options
+</div>
+<div class="form-row form-row-checkbox">
+  <label for="node-input-shuffleOptions">&nbsp;</label>
+  <input type="checkbox" value="true" id="node-input-shuffleOptions"> Shuffle options
+</div>
+<div class="form-row form-row-checkbox">
+  <label for="node-input-hideResultsUntilCloses">&nbsp;</label>
+  <input type="checkbox" value="true" id="node-input-hideResultsUntilCloses"> Hide results until the poll closes
+</div>
+<div class="form-row">
+  <label for="node-input-closeMode">Closing</label>
+  <select id="node-input-closeMode">
+    <option value="never">Stays open</option>
+    <option value="openPeriod">After a period</option>
+    <option value="closeDate">At a date</option>
+  </select>
+</div>
+<div class="form-row form-row-openPeriod">
+  <label for="node-input-openPeriod">&nbsp;</label>
+  <input type="text" id="node-input-openPeriod" placeholder="Seconds, from 5 to 2628000 (30 days)">
+</div>
+<div class="form-row form-row-closeDate">
+  <label for="node-input-closeDate">&nbsp;</label>
+  <input type="text" id="node-input-closeDate" placeholder="ISO date, unix time or {{variable}}">
+</div>
+</script>
+
+<script type="text/x-red" data-help-name="chatbot-poll"><p>Send a <strong>poll</strong> or a <strong>quiz</strong> to a <strong>Telegram</strong> chat.</p>
+<p>All the texts support chat context templating, for example <code>{{firstName}}</code>. When the question or the options are empty in the editor, they are taken from <code>msg.payload</code>:</p>
+<pre><code class="language-javascript">msg.payload = {
+  question: &#39;What is the capital of Italy?&#39;,
+  options: [&#39;Milan&#39;, &#39;Rome&#39;, &#39;Turin&#39;],
+  correctOptionIds: [1], // quiz only, 0-based
+  explanation: &#39;Rome is the capital since 1871&#39;
+};
+return msg;
+</code></pre>
+<p>Telegram sends the answers of <strong>non-anonymous</strong> polls only. They arrive on the event output of the <code>Telegram Receiver</code> as <code>poll-answer</code> events (with <code>correct: true|false</code> for quizzes), the vote counts as <code>poll-update</code> events. Use the <code>Rules node</code> to route them, or enable <em>Track</em> in the <code>Telegram Sender</code> to receive the answer right after the poll.</p>
+<p>To close a poll, set the <code>stopPollMessageId</code> param to <code>{{pollMessageId}}</code> with the <code>Params node</code>.</p>
+</script>

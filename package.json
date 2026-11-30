@@ -77,6 +77,7 @@
       "chatbot-params": "./nodes/chatbot-params.js",
       "chatbot-invoice": "./nodes/chatbot-invoice.js",
       "chatbot-invoice-shipping": "./nodes/chatbot-invoice-shipping.js",
+      "chatbot-poll": "./nodes/chatbot-poll.js",
       "chatbot-extend": "./nodes/chatbot-extend.js",
       "chatbot-support-table": "./nodes/chatbot-support-table.js",
       "chatbot-slack-blocks": "./nodes/chatbot-slack-blocks.js",

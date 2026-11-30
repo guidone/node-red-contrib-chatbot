@@ -61,6 +61,9 @@ Key patterns are documented as ADRs:
   `longPoll` source: webhook and polling updates go through **one
   `dispatchUpdate()`** in `lib/platforms/telegram.js` —
   [ADR 006](<docs/architecture/decisions/ADR 006 – Telegram Updates Through a Single Dispatcher.md>).
+- Telegram poll answers and poll updates carry no chat id: the chat is recovered
+  from an in-memory **registry of the polls sent by the bot** —
+  [ADR 007](<docs/architecture/decisions/ADR 007 – Telegram Poll Answers Through a Send-Time Registry.md>).
 
 ## Documentation
 

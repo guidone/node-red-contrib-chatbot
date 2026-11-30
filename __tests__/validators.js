@@ -312,4 +312,29 @@ describe('Validators', function() {
 
   })
 
+  it('validates a poll', () => {
+    const poll = (overrides = {}) => ({
+      pollType: 'quiz',
+      question: 'Capital of Italy?',
+      options: [{ text: 'Milan' }, { text: 'Rome' }],
+      correctOptionIds: [1],
+      openPeriod: null,
+      closeDate: null,
+      ...overrides
+    });
+    assert.isTrue(validators.poll(poll()));
+    assert.isTrue(validators.poll(poll({ pollType: 'regular', correctOptionIds: null, options: [{ text: 'Only one' }] })));
+    assert.isTrue(validators.poll(poll({ openPeriod: 2628000 })));
+    assert.equal(validators.pollErrors(poll({ pollType: 'survey' })).pollType, 'Poll type must be one of: regular, quiz');
+    assert.include(validators.pollErrors(poll({ correctOptionIds: [2] })).correctOptionIds, 'indexes of the options');
+    assert.equal(validators.pollErrors(poll({ correctOptionIds: [1, 1] })).correctOptionIds, 'Correct options must be unique');
+    assert.include(validators.pollErrors(poll({ question: 'x'.repeat(301) })).question, 'at most 300');
+    assert.include(validators.pollErrors(poll({ options: [{ text: 'x'.repeat(101) }, { text: 'Rome' }] }))['options[0]'], 'at most 100');
+    assert.equal(validators.pollErrors(poll({ options: [{ text: '' }, { text: 'Rome' }] }))['options[0]'], 'Missing option text');
+    assert.include(validators.pollErrors(poll({ explanation: 'x'.repeat(201) })).explanation, 'at most 200');
+    assert.include(validators.pollErrors(poll({ description: 'x'.repeat(1025) })).description, 'at most 1024');
+    assert.include(validators.pollErrors(poll({ openPeriod: NaN })).openPeriod, 'from 5 to 2628000');
+    assert.equal(validators.pollErrors(poll({ closeDate: NaN })).closeDate, 'Invalid close date');
+  });
+
 });
