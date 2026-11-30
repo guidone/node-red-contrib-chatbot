@@ -92,6 +92,50 @@ describe('Invoice Shipping node', () => {
       });
   });
 
+  it('prepare a Telegram Stars invoice with the price from the chat context', () => {
+    const msg = RED.createMessage({});
+    RED.node.config({
+      title: 'Premium',
+      description: 'One month of premium',
+      currency: 'XTR',
+      payload: 'order-2',
+      prices: [{ label: 'Premium', amount: '{{stars}}' }]
+    });
+    msg.chat().set({ stars: 50 });
+    InvoiceBlock(RED);
+    RED.node.get().emit('input', msg);
+    return RED.node.get().await()
+      .then(() => {
+        const message = RED.node.message();
+        assert.equal(message.payload.type, 'invoice');
+        assert.equal(message.payload.currency, 'XTR');
+        assert.lengthOf(message.payload.prices, 1);
+        assert.equal(message.payload.prices[0].amount, 50);
+      });
+  });
+
+  it('rejects a Telegram Stars invoice with more than one item', () => {
+    const msg = RED.createMessage({
+      title: 'Premium',
+      description: 'One month of premium',
+      currency: 'XTR',
+      payload: 'order-2',
+      prices: [
+        { label: 'Premium', amount: 50 },
+        { label: 'Extra', amount: 10 }
+      ]
+    });
+    RED.node.config({});
+    InvoiceBlock(RED);
+    RED.node.get().emit('input', msg);
+    return RED.node.get().await()
+      .then(
+        () => assert.fail('should have been rejected'),
+        error => {
+          assert.include(error, 'Telegram Stars (XTR) invoices must have exactly one item');
+        });
+  });
+
   it('prepare an invoice with wrong template substitution', () => {
     const msg = RED.createMessage({
       title: 'Invoice title',

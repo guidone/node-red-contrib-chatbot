@@ -288,6 +288,56 @@ describe('Telegram platform (node-telegram-bot-api v2)', () => {
       }]);
     });
 
+    it('sends a Telegram Stars invoice without provider token and payer data', async () => {
+      const server = createServer({ providerToken: null });
+      const calls = fakeApi(server);
+      await send(server, {
+        type: 'invoice',
+        title: 'Premium',
+        description: 'One month of premium',
+        payload: 'order-2',
+        currency: 'XTR',
+        prices: [{ label: 'Premium', amount: '50' }],
+        needName: true,
+        needShippingAddress: true,
+        isFlexible: true
+      });
+      const [method, invoice] = calls[0];
+      assert.equal(method, 'sendInvoice');
+      assert.equal(invoice.currency, 'XTR');
+      // Stars are whole, no conversion to cents
+      assert.deepEqual(invoice.prices, [{ label: 'Premium', amount: 50 }]);
+      ['provider_token', 'need_name', 'need_shipping_address', 'is_flexible'].forEach(key => assert.notProperty(invoice, key));
+    });
+
+    it('still requires the provider token for invoices not in Telegram Stars', async () => {
+      const server = createServer({ providerToken: null });
+      const calls = fakeApi(server);
+      let error;
+      try {
+        await send(server, {
+          type: 'invoice', title: 'T', description: 'D', payload: 'p', currency: 'EUR', prices: [{ label: 'Item', amount: '1' }]
+        });
+      } catch(e) {
+        error = e;
+      }
+      assert.include(String(error), 'Missing providerToken');
+      assert.lengthOf(calls, 0);
+    });
+
+    it('converts invoice amounts to the smallest unit of the currency, rounding', async () => {
+      const server = createServer();
+      const calls = fakeApi(server);
+      const invoice = (currency, amount) => send(server, {
+        type: 'invoice', title: 'T', description: 'D', payload: 'p', currency, prices: [{ label: 'Item', amount }]
+      });
+      // 19.99 * 100 is 1998.9999999999998 in floating point
+      await invoice('EUR', '19.99');
+      await invoice('JPY', '1000');
+      await invoice('BHD', '1.005');
+      assert.deepEqual(calls.map(([, params]) => params.prices[0].amount), [1999, 1000, 1005]);
+    });
+
     it('answers a shipping query, with an error message when shipping is not available', async () => {
       const server = createServer();
       const calls = fakeApi(server);

@@ -45,7 +45,15 @@
       prices: {
         value: [],
         validate: function(value) {
-          return $.RedBot.validate.prices(value);
+          if (!$.RedBot.validate.prices(value)) {
+            return false;
+          }
+          // Telegram Stars: exactly one item, priced in whole Stars (or a template variable)
+          if (this.currency === 'XTR') {
+            return value.length === 1
+              && (/^\s*[1-9][0-9]*\s*$/.test(String(value[0].amount)) || $.RedBot.validate.isVariable(value[0].amount));
+          }
+          return true;
         }
       }
     },
@@ -70,6 +78,19 @@
       }
     },
     oneditprepare: function() {
+      var isStars = function() {
+        return $('#node-input-currency').val() === 'XTR';
+      };
+      var amountPlaceholder = function() {
+        return isStars() ? 'Stars' : 'Amount';
+      };
+      // payer data and flexible shipping go to the payment provider, Telegram ignores them for Stars
+      var toggleStars = function() {
+        $('.form-row-provider-only').toggle(!isStars());
+        $('.form-row-stars-hint').toggle(isStars());
+        $('#node-input-items-container input[name=amount]').attr('placeholder', amountPlaceholder());
+      };
+
       $('#node-input-items-container')
         .css('min-height','300px')
         .css('min-width','450px')
@@ -79,7 +100,8 @@
             var row = $('<div/>').appendTo(container);
             row
               .append('<input style="width:70%;margin-left:10px;" type="text" name="label" placeholder="Description"/>')
-              .append('<input style="width:25%;margin-left:10px;" type="text" name="amount" placeholder="Amount"/>');
+              .append('<input style="width:25%;margin-left:10px;" type="text" name="amount"/>');
+            $('input[name=amount]', container).attr('placeholder', amountPlaceholder());
             if (item.label != null) {
               $('input[name=label]', container).val(item.label);
             }
@@ -96,6 +118,9 @@
       for (idx = 0; idx < prices.length; idx++) {
         $('#node-input-items-container').editableList('addItem', prices[idx]);
       }
+
+      $('#node-input-currency').on('change', toggleStars);
+      toggleStars();
     }
   });
 </script>
@@ -120,91 +145,102 @@
 <div class="form-row form-row-currency">
   <label for="node-input-currency">Currency</label>
   <select id="node-input-currency" placeholder="Select currency">
-    <option value="AED">United Arab Emirates Dirham</option>
-    <option value="AFN">Afghan Afghani</option>
-    <option value="ALL">Albanian Lek</option>
-    <option value="AMD">Armenian Dram</option>
-    <option value="ARS">Argentine Peso</option>
-    <option value="AUD">Australian Dollar</option>
-    <option value="AZN">Azerbaijani Manat</option>
-    <option value="BAM">Bosnia & Herzegovina Convertible Mark</option>
-    <option value="BDT">Bangladeshi Taka</option>
-    <option value="BGN">Bulgarian Lev</option>
-    <option value="BND">Brunei Dollar</option>
-    <option value="BOB">Bolivian Boliviano</option>
-    <option value="BRL">Brazilian Real</option>
-    <option value="CAD">Canadian Dollar</option>
-    <option value="CHF">Swiss Franc</option>
-    <option value="CLP">Chilean Peso</option>
-    <option value="CNY">Chinese Renminbi Yuan</option>
-    <option value="COP">Colombian Peso</option>
-    <option value="CRC">Costa Rican Colón</option>
-    <option value="CZK">Czech Koruna</option>
-    <option value="DKK">Danish Krone</option>
-    <option value="DOP">Dominican Peso</option>
-    <option value="DZD">Algerian Dinar</option>
-    <option value="EGP">Egyptian Pound</option>
-    <option value="EUR">Euro</option>
-    <option value="GBP">British Pound</option>
-    <option value="GEL">Georgian Lari</option>
-    <option value="GTQ">Guatemalan Quetzal</option>
-    <option value="HKD">Hong Kong Dollar</option>
-    <option value="HNL">Honduran Lempira</option>
-    <option value="HRK">Croatian Kuna</option>
-    <option value="HUF">Hungarian Forint</option>
-    <option value="IDR">Indonesian Rupiah</option>
-    <option value="ILS">Israeli New Sheqel</option>
-    <option value="INR">Indian Rupee</option>
-    <option value="ISK">Icelandic Króna</option>
-    <option value="JMD">Jamaican Dollar</option>
-    <option value="JPY">Japanese Yen</option>
-    <option value="KES">Kenyan Shilling</option>
-    <option value="KGS">Kyrgyzstani Som</option>
-    <option value="KRW">South Korean Won</option>
-    <option value="KZT">Kazakhstani Tenge</option>
-    <option value="LBP">Lebanese Pound</option>
-    <option value="LKR">Sri Lankan Rupee</option>
-    <option value="MAD">Moroccan Dirham</option>
-    <option value="MDL">Moldovan Leu</option>
-    <option value="MNT">Mongolian Tögrög</option>
-    <option value="MUR">Mauritian Rupee</option>
-    <option value="MVR">Maldivian Rufiyaa</option>
-    <option value="MXN">Mexican Peso</option>
-    <option value="MYR">Malaysian Ringgit</option>
-    <option value="MZN">Mozambican Metical</option>
-    <option value="NGN">Nigerian Naira</option>
-    <option value="NIO">Nicaraguan Córdoba</option>
-    <option value="NOK">Norwegian Krone</option>
-    <option value="NPR">Nepalese Rupee</option>
-    <option value="NZD">New Zealand Dollar</option>
-    <option value="PAB">Panamanian Balboa</option>
-    <option value="PEN">Peruvian Nuevo Sol</option>
-    <option value="PHP">Philippine Peso</option>
-    <option value="PKR">Pakistani Rupee</option>
-    <option value="PLN">Polish Złoty</option>
-    <option value="PYG">Paraguayan Guaraní</option>
-    <option value="QAR">Qatari Riyal</option>
-    <option value="RON">Romanian Leu</option>
-    <option value="RSD">Serbian Dinar</option>
-    <option value="RUB">Russian Ruble</option>
-    <option value="SAR">Saudi Riyal</option>
-    <option value="SEK">Swedish Krona</option>
-    <option value="SGD">Singapore Dollar</option>
-    <option value="THB">Thai Baht</option>
-    <option value="TJS">Tajikistani Somoni</option>
-    <option value="TRY">Turkish Lira</option>
-    <option value="TTD">Trinidad and Tobago Dollar</option>
-    <option value="TWD">New Taiwan Dollar</option>
-    <option value="TZS">Tanzanian Shilling</option>
-    <option value="UAH">Ukrainian Hryvnia</option>
-    <option value="UGX">Ugandan Shilling</option>
-    <option value="USD">United States Dollar</option>
-    <option value="UYU">Uruguayan Peso</option>
-    <option value="UZS">Uzbekistani Som</option>
-    <option value="VND">Vietnamese Đồng</option>
-    <option value="YER">Yemeni Rial</option>
-    <option value="ZAR">South African Rand</option>
+    <optgroup label="Telegram">
+      <option value="XTR">Telegram Stars</option>
+    </optgroup>
+    <optgroup label="Payment provider">
+      <option value="AED">United Arab Emirates Dirham</option>
+      <option value="AFN">Afghan Afghani</option>
+      <option value="ALL">Albanian Lek</option>
+      <option value="AMD">Armenian Dram</option>
+      <option value="ARS">Argentine Peso</option>
+      <option value="AUD">Australian Dollar</option>
+      <option value="AZN">Azerbaijani Manat</option>
+      <option value="BAM">Bosnia & Herzegovina Convertible Mark</option>
+      <option value="BDT">Bangladeshi Taka</option>
+      <option value="BGN">Bulgarian Lev</option>
+      <option value="BND">Brunei Dollar</option>
+      <option value="BOB">Bolivian Boliviano</option>
+      <option value="BRL">Brazilian Real</option>
+      <option value="CAD">Canadian Dollar</option>
+      <option value="CHF">Swiss Franc</option>
+      <option value="CLP">Chilean Peso</option>
+      <option value="CNY">Chinese Renminbi Yuan</option>
+      <option value="COP">Colombian Peso</option>
+      <option value="CRC">Costa Rican Colón</option>
+      <option value="CZK">Czech Koruna</option>
+      <option value="DKK">Danish Krone</option>
+      <option value="DOP">Dominican Peso</option>
+      <option value="DZD">Algerian Dinar</option>
+      <option value="EGP">Egyptian Pound</option>
+      <option value="EUR">Euro</option>
+      <option value="GBP">British Pound</option>
+      <option value="GEL">Georgian Lari</option>
+      <option value="GTQ">Guatemalan Quetzal</option>
+      <option value="HKD">Hong Kong Dollar</option>
+      <option value="HNL">Honduran Lempira</option>
+      <option value="HRK">Croatian Kuna</option>
+      <option value="HUF">Hungarian Forint</option>
+      <option value="IDR">Indonesian Rupiah</option>
+      <option value="ILS">Israeli New Sheqel</option>
+      <option value="INR">Indian Rupee</option>
+      <option value="ISK">Icelandic Króna</option>
+      <option value="JMD">Jamaican Dollar</option>
+      <option value="JPY">Japanese Yen</option>
+      <option value="KES">Kenyan Shilling</option>
+      <option value="KGS">Kyrgyzstani Som</option>
+      <option value="KRW">South Korean Won</option>
+      <option value="KZT">Kazakhstani Tenge</option>
+      <option value="LBP">Lebanese Pound</option>
+      <option value="LKR">Sri Lankan Rupee</option>
+      <option value="MAD">Moroccan Dirham</option>
+      <option value="MDL">Moldovan Leu</option>
+      <option value="MNT">Mongolian Tögrög</option>
+      <option value="MUR">Mauritian Rupee</option>
+      <option value="MVR">Maldivian Rufiyaa</option>
+      <option value="MXN">Mexican Peso</option>
+      <option value="MYR">Malaysian Ringgit</option>
+      <option value="MZN">Mozambican Metical</option>
+      <option value="NGN">Nigerian Naira</option>
+      <option value="NIO">Nicaraguan Córdoba</option>
+      <option value="NOK">Norwegian Krone</option>
+      <option value="NPR">Nepalese Rupee</option>
+      <option value="NZD">New Zealand Dollar</option>
+      <option value="PAB">Panamanian Balboa</option>
+      <option value="PEN">Peruvian Nuevo Sol</option>
+      <option value="PHP">Philippine Peso</option>
+      <option value="PKR">Pakistani Rupee</option>
+      <option value="PLN">Polish Złoty</option>
+      <option value="PYG">Paraguayan Guaraní</option>
+      <option value="QAR">Qatari Riyal</option>
+      <option value="RON">Romanian Leu</option>
+      <option value="RSD">Serbian Dinar</option>
+      <option value="RUB">Russian Ruble</option>
+      <option value="SAR">Saudi Riyal</option>
+      <option value="SEK">Swedish Krona</option>
+      <option value="SGD">Singapore Dollar</option>
+      <option value="THB">Thai Baht</option>
+      <option value="TJS">Tajikistani Somoni</option>
+      <option value="TRY">Turkish Lira</option>
+      <option value="TTD">Trinidad and Tobago Dollar</option>
+      <option value="TWD">New Taiwan Dollar</option>
+      <option value="TZS">Tanzanian Shilling</option>
+      <option value="UAH">Ukrainian Hryvnia</option>
+      <option value="UGX">Ugandan Shilling</option>
+      <option value="USD">United States Dollar</option>
+      <option value="UYU">Uruguayan Peso</option>
+      <option value="UZS">Uzbekistani Som</option>
+      <option value="VND">Vietnamese Đồng</option>
+      <option value="YER">Yemeni Rial</option>
+      <option value="ZAR">South African Rand</option>
+    </optgroup>
   </select>
+</div>
+<div class="form-row form-row-stars-hint">
+  <label>&nbsp;</label>
+  <div class="redbot-form-hint" style="display:inline-block;width:70%;">
+    Telegram Stars need no provider token: use a single invoice item priced in whole Stars
+  </div>
 </div>
 <div class="form-row form-row-label" style="margin-bottom:0;">
   <label><span>Invoice items</span></label>
@@ -222,24 +258,24 @@
   &nbsp;X&nbsp;
   <input type="text" id="node-input-photoHeight" placeholder="Height" style="width:150px;">
 </div>
-<div class="form-row form-row-checkbox">
+<div class="form-row form-row-checkbox form-row-provider-only">
   <label for="node-input-needName">User Data</label>
   <input type="checkbox" value="true" id="node-input-needName"> Requires name
 </div>
-<div class="form-row form-row-checkbox">
+<div class="form-row form-row-checkbox form-row-provider-only">
   <label for="node-input-needEmail">&nbsp;</label>
   <input type="checkbox" value="true" id="node-input-needEmail"> Requires email
 </div>
-<div class="form-row form-row-checkbox">
+<div class="form-row form-row-checkbox form-row-provider-only">
   <label for="node-input-needPhoneNumber">&nbsp;</label>
   <input type="checkbox" value="true" id="node-input-needPhoneNumber"> Requires phone number
 </div>
-<div class="form-row form-row-checkbox">
+<div class="form-row form-row-checkbox form-row-provider-only">
   <label for="node-input-needShippingAddress">&nbsp;</label>
   <input type="checkbox" value="true" id="node-input-needShippingAddress"> Requires shipping address
 </div>
-<br/>
-<div class="form-row form-row-checkbox">
+<br class="form-row-provider-only"/>
+<div class="form-row form-row-checkbox form-row-provider-only">
   <label for="node-input-isFlexible">Shipping</label>
   <input type="checkbox" value="true" id="node-input-isFlexible">Flexible order
   <div class="redbot-form-hint">

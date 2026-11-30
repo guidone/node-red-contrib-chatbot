@@ -260,6 +260,45 @@ describe('Validators', function() {
     assert.isFalse(validators.invoice(Object.assign(invoice, { currency: null })));
   });
 
+  it('reports a missing photo height of an invoice without changing it', function() {
+    const invoice = {
+      title: 'PostCard Bot',
+      description: 'Payment for a postcard',
+      payload: '196520947',
+      prices: [{ label: 'Color Postcard 10x15 cm', amount: '2.49' }],
+      photoUrl: 'http://example.com/postcard.jpg',
+      photoWidth: 1280,
+      photoHeight: null,
+      currency: 'EUR'
+    };
+    assert.deepEqual(validators.invoiceErrors(invoice), { photoHeight: 'Missing or invalid photoHeight' });
+    assert.isNull(invoice.photoHeight);
+  });
+
+  it('validates a Telegram Stars invoice', function() {
+    const invoice = prices => ({
+      title: 'Premium',
+      description: 'One month of premium',
+      payload: 'order-2',
+      currency: 'XTR',
+      prices
+    });
+
+    assert.isTrue(validators.invoice(invoice([{ label: 'Premium', amount: '50' }])));
+    assert.isTrue(validators.invoice(invoice([{ label: 'Premium', amount: 50 }])));
+    assert.deepEqual(
+      validators.invoiceErrors(invoice([{ label: 'A', amount: '50' }, { label: 'B', amount: '10' }])),
+      { prices: 'Telegram Stars (XTR) invoices must have exactly one item' }
+    );
+    ['9.5', '0', '-5', '1e3'].forEach(amount => {
+      assert.deepEqual(
+        validators.invoiceErrors(invoice([{ label: 'Premium', amount }])),
+        { 'prices[0]': { amount: 'Telegram Stars amount must be a whole number greater than zero' } },
+        `amount ${amount}`
+      );
+    });
+  });
+
   it('validates an array of messages', () => {
 
     assert.isTrue(validators.arrayOfMessage([
