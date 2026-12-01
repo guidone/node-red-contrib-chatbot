@@ -218,5 +218,20 @@ module.exports = [
     notionUrl: 'https://app.notion.com/p/redbot/DeepChat-Receiver-node-3d7499b2879a804cad1ff5c97fd7595a',
     nodeFile: 'chatbot-deepchat-receive.html',
     nodeType: 'chatbot-deepchat-receive'
+  },
+  {
+    notionUrl: 'https://app.notion.com/p/redbot/Poll-node-429499b2879a800aa930d394f0bbf835',
+    nodeFile: 'chatbot-poll.html',
+    nodeType: 'chatbot-poll'
+  },
+  {
+    notionUrl: 'https://app.notion.com/p/redbot/Widget-node-429499b2879a80e0a7b9d5f3d87b33f9',
+    nodeFile: 'chatbot-widget.html',
+    nodeType: 'chatbot-widget'
+  },
+  {
+    notionUrl: 'https://app.notion.com/p/redbot/Widget-Answer-node-429499b2879a803d8d76ea90cee74cda',
+    nodeFile: 'chatbot-widget-answer.html',
+    nodeType: 'chatbot-widget-answer'
   }
 ];
