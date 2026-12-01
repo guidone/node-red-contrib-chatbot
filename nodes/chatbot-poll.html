@@ -242,8 +242,57 @@
 </div>
 </script>
 
-<script type="text/x-red" data-help-name="chatbot-poll"><p>Send a <strong>poll</strong> or a <strong>quiz</strong> to a <strong>Telegram</strong> chat.</p>
-<p>All the texts support chat context templating, for example <code>{{firstName}}</code>. When the question or the options are empty in the editor, they are taken from <code>msg.payload</code>:</p>
+<script type="text/x-red" data-help-name="chatbot-poll"><p>The <code>Poll node</code> sends a <strong>poll</strong> or a <strong>quiz</strong> to a <strong>Telegram</strong> chat. A quiz is a poll with one or more correct options: Telegram shows the user whether the answer is right and, for a wrong answer, the explanation. To learn more about Telegram polls <a href="https://core.telegram.org/bots/api#sendpoll">read here</a>.</p>
+<p>All the texts of the <code>Poll node</code> support chat context templating, for example the question can be <code>Pizza for {{firstName}}?</code>. When the question or the options are empty in the editor, they are taken from <code>msg.payload</code> (see below), so the poll can be built dynamically in an upstream <code>Function node</code>.</p>
+<p>The node has these options:</p>
+<ul>
+<li><p><strong>Type</strong>: <em>Poll</em> or <em>Quiz</em></p>
+</li>
+<li><p><strong>Question</strong>: up to 300 characters</p>
+</li>
+<li><p><strong>Options</strong>: up to 12 options, up to 100 characters each. For a quiz, tick the correct answers</p>
+</li>
+<li><p><strong>Explanation</strong> (quiz only): shown after a wrong answer, up to 200 characters</p>
+</li>
+<li><p><strong>Description</strong>: an optional description, up to 1024 characters</p>
+</li>
+<li><p><strong>Anonymous</strong>: Telegram sends the answers of <strong>non-anonymous</strong> polls only, an anonymous poll never reaches the flow</p>
+</li>
+<li><p><strong>Multiple answers</strong>: the user can choose more than one option</p>
+</li>
+<li><p><strong>Users can change their vote</strong> (poll only): a quiz never allows it, it would reveal the answer</p>
+</li>
+<li><p><strong>Users can add options</strong> (non-anonymous polls only, not quizzes)</p>
+</li>
+<li><p><strong>Shuffle options</strong> and <strong>Hide results until the poll closes</strong></p>
+</li>
+<li><p><strong>Closing</strong>: the poll stays open until stopped, closes after a period (from 5 seconds to 30 days) or at a date (an ISO date, a unix time or a <code>{{variable}}</code>, from 5 seconds to 30 days in the future)</p>
+</li>
+</ul>
+<p>The <em>Parse Mode</em> param of the <a href="https://app.notion.com/p/d8b27db3949c475184923af913563833">Params node</a> applies to the explanation and the description. The poll also supports the Telegram params <em>Silent</em>, <em>Protect content</em>, <em>Allow paid broadcast</em>, <em>Reply to message</em> and <em>Message effect</em>.</p>
+<p>When a poll is sent, its ids are stored in the chat context: <code>{{pollId}}</code> and <code>{{pollMessageId}}</code> (the id of the message that contains the poll, also in <code>{{outboundMessageId}}</code>).</p>
+<h2 id="answers">Answers</h2>
+<p>The answers of a non-anonymous poll arrive on the event output of the <a href="https://app.notion.com/p/4132ce6c78dc4dbbab0fe9eb7e1c3c9b">Telegram Receiver node</a> as events with <code>payload.eventType = &quot;poll-answer&quot;</code>. Use the <a href="https://app.notion.com/p/4113636f565d4ff4af08bc61a644206b">Rules node</a> with the rule <em>Message is event … Poll answer</em> to route them. For a quiz the answer has <code>correct: true</code> or <code>correct: false</code>:</p>
+<pre><code class="language-javascript">{
+  type: &#39;event&#39;,
+  eventType: &#39;poll-answer&#39;,
+  chatId: -1001234567890, // the chat of the poll, here a group
+  messageId: 1000, // the message with the poll
+  pollId: &#39;5800293829204&#39;,
+  pollType: &#39;quiz&#39;,
+  optionIds: [1],
+  options: [&#39;Rome&#39;],
+  correct: true,
+  retracted: false,
+  voter: { id: 196520947, first_name: &#39;Guido&#39; }
+}
+</code></pre>
+<p>The changes of the vote counts and the closing of the poll arrive as <code>poll-update</code> events. Both are described in the <a href="https://app.notion.com/p/4132ce6c78dc4dbbab0fe9eb7e1c3c9b">Telegram Receiver node</a> page.</p>
+<p>To get the answer right after the poll, enable <strong>Track</strong> in the <code>Telegram Sender node</code>: the next message of the user, the poll answer included, goes to its output. A <code>poll-update</code> event never answers a tracked conversation.</p>
+<h2 id="close-a-poll">Close a poll</h2>
+<p>To close a poll before its time, send a message with the <code>stopPollMessageId</code> param set to <code>{{pollMessageId}}</code> with the <a href="https://app.notion.com/p/d8b27db3949c475184923af913563833">Params node</a>. Telegram then sends a last <code>poll-update</code> event with <code>closed: true</code>.</p>
+<h2 id="using-msgpayload">Using <code>msg.payload</code></h2>
+<p>In the upstream <code>Function node</code></p>
 <pre><code class="language-javascript">msg.payload = {
   question: &#39;What is the capital of Italy?&#39;,
   options: [&#39;Milan&#39;, &#39;Rome&#39;, &#39;Turin&#39;],
@@ -252,6 +301,68 @@
 };
 return msg;
 </code></pre>
-<p>Telegram sends the answers of <strong>non-anonymous</strong> polls only. They arrive on the event output of the <code>Telegram Receiver</code> as <code>poll-answer</code> events (with <code>correct: true|false</code> for quizzes), the vote counts as <code>poll-update</code> events. Use the <code>Rules node</code> to route them, or enable <em>Track</em> in the <code>Telegram Sender</code> to receive the answer right after the poll.</p>
-<p>To close a poll, set the <code>stopPollMessageId</code> param to <code>{{pollMessageId}}</code> with the <code>Params node</code>.</p>
+<p>Available parameters for the <code>msg.payload</code>, used when the field is empty in the editor</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>question</td>
+<td>string</td>
+<td>The question of the poll, up to 300 characters</td>
+</tr>
+<tr>
+<td>options</td>
+<td>array of string</td>
+<td>The options, from 1 to 12, up to 100 characters each</td>
+</tr>
+<tr>
+<td>correctOptionIds</td>
+<td>array of integer</td>
+<td>Quiz only: the indexes of the correct options, starting from 0. When empty, the options ticked in the editor</td>
+</tr>
+<tr>
+<td>explanation</td>
+<td>string</td>
+<td>Quiz only: shown after a wrong answer, up to 200 characters</td>
+</tr>
+<tr>
+<td>description</td>
+<td>string</td>
+<td>An optional description, up to 1024 characters</td>
+</tr>
+<tr>
+<td>openPeriod</td>
+<td>integer</td>
+<td>Seconds the poll stays open, from 5 to 2628000 (30 days). Don&#39;t use it with <em>closeDate</em></td>
+</tr>
+<tr>
+<td>closeDate</td>
+<td>integer or string</td>
+<td>When the poll closes: a unix time or an ISO date, from 5 seconds to 30 days in the future</td>
+</tr>
+<tr>
+<td>membersOnly</td>
+<td>boolean</td>
+<td>Channels only: sent to Telegram as <code>members_only</code>, see the <a href="https://core.telegram.org/bots/api#sendpoll">Telegram docs</a></td>
+</tr>
+<tr>
+<td>countryCodes</td>
+<td>array of string</td>
+<td>Channels only: ISO 3166-1 alpha-2 country codes, sent to Telegram as <code>country_codes</code></td>
+</tr>
+</tbody></table>
+<h2 id="notes">Notes</h2>
+<ul>
+<li><p>RedBot remembers the polls it sent (in memory) to route the answers to the right chat. After a restart of Node-RED, the answers to the polls sent before the restart go to the private chat of the voter, and their <code>poll-update</code> events are skipped</p>
+</li>
+<li><p>Poll answers and poll updates are not stored in <strong>Mission Control</strong></p>
+</li>
+<li><p>The Telegram Receiver subscribes to the poll updates when it starts polling or sets the webhook: after upgrading RedBot, redeploy the flow to refresh an existing webhook subscription</p>
+</li>
+</ul>
 </script>

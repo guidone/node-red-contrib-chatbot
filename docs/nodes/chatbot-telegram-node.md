@@ -34,3 +34,61 @@ When a user changes a reaction, the message has `payload.type = "event"` and `pa
 Anonymous reaction totals (for example in channels) produce `payload.eventType = "reaction-count"` with `chatId`, `messageId` and `reactions` (Telegram's array of reaction types and totals). Counts can arrive late and don't say who reacted.
 
 Use `actor` or `actorChat` to know who reacted, not `payload.userId`. A reaction never counts as the answer to a sender node with **Track** enabled, and reactions are not stored in **Mission Control**. Telegram doesn't send updates for reactions set by the bot itself. The raw Telegram update is available in `originalMessage`.
+
+## Poll events
+
+`Telegram Receiver node` sends the answers to the polls sent by the chatbot (with the `Poll node`) and their state changes to its second output (events), in both polling and webhook mode.
+
+When a user votes in a **non-anonymous** poll, the message has `payload.type = "event"` and `payload.eventType = "poll-answer"`, with these fields:
+
+- `pollId` and `messageId`, the poll and the message that contains it
+
+- `pollType`, _regular_ or _quiz_
+
+- `optionIds`, the indexes of the chosen options (starting from 0), `options`, their texts, and `optionPersistentIds`, the ids Telegram keeps for the options even when users add new ones
+
+- `correct`, for a quiz: `true` when the answer selects all and only the correct options
+
+- `retracted`, `true` when the user took back the vote (`optionIds` is empty)
+
+- `voter`, the user who voted, or `voterChat` when a chat voted (i.e. an anonymous group admin)
+
+The answers of anonymous polls are never sent by Telegram.
+
+When the vote counts change or the poll closes, the message has `payload.eventType = "poll-update"`, with these fields:
+
+- `pollId`, `messageId` and `pollType`
+
+- `closed`, `true` when the poll is closed
+
+- `totalVoterCount`, and `results`, an array of `{ text, voterCount }`, one for each option
+
+- `correctOptionIds`, for a quiz
+
+- `poll`, the poll as sent by Telegram
+
+Poll events are routed to the chat of the poll. RedBot remembers the polls it sent in memory: after a restart of Node-RED, the answers to the polls sent before go to the private chat of the voter, and their `poll-update` events are skipped. A `poll-answer` can answer a sender node with **Track** enabled (a poll sent with Track gets the answer), a `poll-update` never does. Poll events are not stored in **Mission Control**.
+
+## Widget events
+
+When a widget sent by the chatbot (with the `Widget node`, and _Widget can send queries to the bot_ enabled) calls `TelegramWidget.request(data)`, the message has `payload.type = "event"` and `payload.eventType = "widget-query"`, with these fields:
+
+- `widgetQueryId`, the id of the query, to answer with the `Widget Answer node` within 15 seconds
+
+- `data`, the text sent by the widget (1 to 64 bytes)
+
+- `messageId`, the message with the widget, or `inlineMessageId` for a widget sent via inline mode
+
+- `widgetId`, for a shared widget
+
+- `shared`, `true` when the query comes from a forwarded copy of a shared widget
+
+- `queryType`, _data_ for a plain query, with `walletCard` when the widget asked for the user's TON wallet (`request(data, { wallet: true })`). TON wallet signatures and transactions have _sign_data_ (with `wallet` and `signData`) or _sent_transaction_ (with `wallet` and `msgHash`, to verify on-chain)
+
+- `chatInstance` and `chatType`, as sent by Telegram
+
+A query from a forwarded shared widget, or from a widget sent via inline mode, has no chat: it goes to the private chat of the user who tapped the widget.
+
+If the flow doesn't answer a query within 12 seconds, RedBot answers it with no data and logs a warning. A `widget-query` never answers a sender node with **Track** enabled, and widget queries are not stored in **Mission Control**.
+
+RedBot subscribes to `widget_query` and `shared_widget_query` when it starts polling or sets the webhook: after upgrading, redeploy the flow to refresh an existing webhook subscription.

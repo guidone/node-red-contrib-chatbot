@@ -41,10 +41,40 @@
 </div>
 </script>
 
-<script type="text/x-red" data-help-name="chatbot-widget-answer"><p>Answer a query sent by a <strong>Telegram widget</strong> with <code>TelegramWidget.request()</code>. The queries arrive on the event output of the <code>Telegram Receiver</code> as <code>widget-query</code> events, with the text sent by the widget in <code>msg.payload.data</code>.</p>
-<p>The answer (up to 1024 bytes, supports chat context templating) is delivered only to the widget that sent the query, as the result of its <code>request()</code>: it doesn&#39;t change the widget state, use the <code>Widget node</code> in <em>Update the widget data</em> mode for that. When the answer is empty in the editor, it is taken from <code>msg.payload.answer</code> (objects are sent as JSON):</p>
-<pre><code class="language-javascript">msg.payload.answer = { count: 42 };
+<script type="text/x-red" data-help-name="chatbot-widget-answer"><p>The <code>Widget Answer node</code> answers a query sent by a <strong>Telegram widget</strong> (see the <code>Widget node</code>). A widget sends a query calling <code>TelegramWidget.request(data)</code>, the query arrives on the event output of the <a href="https://app.notion.com/p/4132ce6c78dc4dbbab0fe9eb7e1c3c9b">Telegram Receiver node</a> as a <code>widget-query</code> event, with the text sent by the widget in <code>msg.payload.data</code>. Use the <a href="https://app.notion.com/p/4113636f565d4ff4af08bc61a644206b">Rules node</a> with the rule <em>Message is event … Widget query</em> to route these events to the <code>Widget Answer node</code>, then connect it to the <code>Telegram Sender node</code>.</p>
+<p>The <strong>Answer</strong> is a text up to 1024 bytes (usually JSON) and supports chat context templating, for example <code>{&quot;count&quot;: {{count}}}</code>. It&#39;s delivered only to the widget that sent the query, as the result of its <code>request()</code>:</p>
+<pre><code class="language-javascript">TelegramWidget.request(&#39;inc&#39;).then(function(answer) {
+  // answer.result is the text of the Widget Answer node, null if empty
+});
+</code></pre>
+<p>The answer doesn&#39;t change the state of the widget: to update the widget for everyone, use the <code>Widget node</code> in <em>Update the widget data</em> mode.</p>
+<p>When the answer is empty in the editor, it&#39;s taken from <code>msg.payload.answer</code>. In the upstream <code>Function node</code></p>
+<pre><code class="language-javascript">// keep the widget-query payload, add the answer
+msg.payload.answer = { count: 42 }; // objects are sent as JSON
 return msg;
 </code></pre>
-<p>Telegram wants an answer within 15 seconds. If the flow doesn&#39;t answer in 12 seconds, RedBot answers with no data and logs a warning, so the widget can send the next query.</p>
+<p>The answer is <code>answer</code> and not <code>data</code>: <code>msg.payload.data</code> is the text of the query. If the upstream node replaced <code>msg.payload</code>, the node still finds the query in <code>msg.originalMessage</code>.</p>
+<p>Available parameters for the <code>msg.payload</code></p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>answer</td>
+<td>string or object</td>
+<td>The answer, up to 1024 bytes. Empty: the widget gets <code>null</code></td>
+</tr>
+<tr>
+<td>widgetQueryId</td>
+<td>string</td>
+<td>The id of the query, set by the <code>widget-query</code> event (also in <code>msg.originalMessage</code>)</td>
+</tr>
+</tbody></table>
+<h2 id="answer-within-15-seconds">Answer within 15 seconds</h2>
+<p>Telegram wants every query answered within 15 seconds and a widget can&#39;t send a new query while one is pending. If the flow doesn&#39;t answer within 12 seconds (no <code>Widget Answer node</code>, or an error in the flow), RedBot answers with no data and logs a warning, so the widget can send the next query. An answer that arrives later is skipped with a warning.</p>
+<p>Every query should get an answer, even an empty one: a widget that only sends commands and gets the new state from the public data still needs a <code>Widget Answer node</code>, otherwise each query waits 12 seconds.</p>
 </script>

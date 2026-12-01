@@ -313,20 +313,142 @@
 </div>
 </script>
 
-<script type="text/x-red" data-help-name="chatbot-widget"><p>Send an interactive <strong>widget</strong> to a <strong>Telegram</strong> chat: an HTML document, with inline CSS and JavaScript, rendered in the chat bubble. See the Telegram <a href="https://core.telegram.org/bots/widgets">widgets guide</a> for the <code>TelegramWidget</code> JavaScript API. In production widgets work only in the private chat with the bot.</p>
-<p>The node has three modes:</p>
+<script type="text/x-red" data-help-name="chatbot-widget"><p>The <code>Widget node</code> sends an interactive <strong>widget</strong> to a <strong>Telegram</strong> chat: a small HTML document, with its CSS and JavaScript, that Telegram renders inside the chat bubble. A widget can show some state (a score, a counter, an order status) and, with the <code>TelegramWidget.request()</code> JavaScript method, send data to the chatbot. To learn more about Telegram widgets <a href="https://core.telegram.org/bots/widgets">read here</a>.</p>
+<blockquote>
+<p>In production Telegram allows widgets only in the <strong>private chat with the bot</strong>. Groups, forwards and inline mode work only on the Telegram test server, and widgets can never be posted in channels.</p>
+</blockquote>
+<p>The node has three modes.</p>
+<h2 id="send-a-new-widget">Send a new widget</h2>
 <ul>
-<li><strong>Send a new widget</strong>: the HTML (up to 32768 bytes, 4096 once compressed), the size, the <em>public data</em> and the <em>chat data</em> (the widget state, up to 1024 bytes each, usually JSON). Enable <em>queries</em> to let the widget call <code>TelegramWidget.request()</code>. A <em>shared</em> widget has one state for the message, its forwards and the copies sent again: its id is stored in the chat context as <code>{{widgetId}}</code>.</li>
-<li><strong>Send a shared widget again</strong>: by widget id, with its own chat data.</li>
-<li><strong>Update the widget data</strong>: the public and chat data of a message (<code>{{widgetMessageId}}</code>) or the public data of a shared widget everywhere it is shown. The widget code can&#39;t be changed.</li>
+<li><p><strong>HTML</strong>: one self-contained document with inline CSS and JavaScript, up to 32768 bytes and up to 4096 bytes once compressed (the editor shows both sizes while typing). A widget runs in a sandbox: it can&#39;t load anything from the network, no external scripts, stylesheets, fonts or images, so a CSS framework like Tailwind must be inlined</p>
+</li>
+<li><p><strong>Width</strong> and <strong>Height</strong>: in pixels, empty for automatic. Telegram keeps the height between 50 and 600 pixels</p>
+</li>
+<li><p><strong>Widget can send queries to the bot</strong>: allows the widget to call <code>TelegramWidget.request()</code></p>
+</li>
+<li><p><strong>Shared</strong>: the widget gets an id and a single state for all its copies (the message, its forwards and the copies sent again by id). The id is stored in the chat context as <code>{{widgetId}}</code></p>
+</li>
+<li><p><strong>Public data</strong> and <strong>Chat data</strong>: the state of the widget, see below</p>
+</li>
+<li><p><strong>Caption</strong>: an optional caption, up to 1024 characters</p>
+</li>
 </ul>
-<p>The HTML is not templated, the other fields support chat context templating, for example <code>{"count": {{count}}}</code>. Empty fields are taken from <code>msg.payload</code>:</p>
+<p>A new <code>Widget node</code> starts with an example, with queries enabled: a card styled with Tailwind CSS classes (inlined), in light and dark theme, with a button that sends <code>{&quot;action&quot;:&quot;hello&quot;,&quot;value&quot;:42}</code> to the chatbot and shows the answer.</p>
+<p>The HTML is <strong>not templated</strong>, a widget&#39;s JavaScript can contain <code>{{</code>. The dynamic content goes in the public and chat data, which support chat context templating, for example <code>{&quot;count&quot;: {{count}}}</code>.</p>
+<p>When a widget is sent, the id of its message is stored in the chat context as <code>{{widgetMessageId}}</code> (also in <code>{{outboundMessageId}}</code>).</p>
+<h2 id="send-a-shared-widget-again">Send a shared widget again</h2>
+<p>Sends again a shared widget by its <strong>Widget ID</strong> (for example <code>{{widgetId}}</code>), with its own <strong>Chat data</strong> and <strong>Caption</strong>. The code, the size and the public data are the ones of the shared widget.</p>
+<h2 id="update-the-widget-data">Update the widget data</h2>
+<p>Changes the state of a widget without sending a new message (the message is not marked as edited). The code of a widget can&#39;t be changed.</p>
+<ul>
+<li><p><strong>A widget message</strong>: the public data and the chat data of a message, by <strong>Message ID</strong> (for example <code>{{widgetMessageId}}</code>)</p>
+</li>
+<li><p><strong>A shared widget, everywhere</strong>: the public data of a shared widget, by <strong>Widget ID</strong>, in all the messages and forwards that show it. <strong>Refresh</strong> sets how often (from 5 to 3600 seconds, 30 by default) the open copies fetch the new data</p>
+</li>
+</ul>
+<p>When the message id or the widget id are empty, they are taken from <code>msg.payload</code> or, in reply to a <code>widget-query</code> event, from the widget that sent the query (even if an upstream <code>Function node</code> replaced the <code>msg.payload</code>).</p>
+<h2 id="public-data-and-chat-data">Public data and chat data</h2>
+<p>The state of a widget is text, up to 1024 bytes each, usually JSON. Objects passed in <code>msg.payload</code> are sent as JSON.</p>
+<ul>
+<li><p><strong>Public data</strong>: the same for everyone who sees the widget. For a shared widget, it&#39;s the same in all its copies</p>
+</li>
+<li><p><strong>Chat data</strong>: the state of a single message in a single chat, not carried by forwards</p>
+</li>
+</ul>
+<p>In the widget&#39;s JavaScript they are <code>TelegramWidget.publicData</code> and <code>TelegramWidget.chatData</code> (text or <code>null</code>, to be parsed with <code>JSON.parse</code>). The widget is notified of a change with the <code>publicDataChanged</code> and <code>chatDataChanged</code> events.</p>
+<h2 id="queries">Queries</h2>
+<p>A widget sent with <em>Widget can send queries to the bot</em> can call <code>TelegramWidget.request(data)</code> with a text of 1 to 64 bytes:</p>
+<pre><code class="language-html">&lt;button id=&quot;like&quot;&gt;Like&lt;/button&gt;
+&lt;script&gt;
+  document.querySelector(&#39;#like&#39;).addEventListener(&#39;click&#39;, function() {
+    TelegramWidget.request(&#39;like&#39;).then(function(answer) {
+      // answer.result is the answer of the Widget Answer node, null if none
+    });
+  });
+&lt;/script&gt;
+</code></pre>
+<p>The query arrives on the event output of the <a href="https://app.notion.com/p/4132ce6c78dc4dbbab0fe9eb7e1c3c9b">Telegram Receiver node</a> as a <code>widget-query</code> event, with the text in <code>msg.payload.data</code>. Every query must be answered within 15 seconds with the <code>Widget Answer node</code>.</p>
+<p>A typical flow: the <a href="https://app.notion.com/p/4113636f565d4ff4af08bc61a644206b">Rules node</a> routes the <code>widget-query</code> events (rule <em>Message is event … Widget query</em>) to a <code>Function node</code> that computes the new state, then to a <code>Widget Answer node</code> (the answer to the widget that asked) and to a <code>Widget node</code> in <em>Update the widget data</em> mode (the new state for everyone).</p>
+<p>An example flow, a shared counter, is in the RedBot repository: <code>docs/examples/telegram-widget-counter.json</code>.</p>
+<h2 id="using-msgpayload">Using <code>msg.payload</code></h2>
+<p>In the upstream <code>Function node</code></p>
 <pre><code class="language-javascript">msg.payload = {
-  html: &#39;&lt;div&gt;...&lt;/div&gt;&lt;script&gt;...&lt;/script&gt;&#39;,
-  publicData: { count: 0 }, // objects are sent as JSON
+  html: &#39;&lt;div id=&quot;count&quot;&gt;&lt;/div&gt;&lt;script&gt;...&lt;/script&gt;&#39;,
+  publicData: { count: 0 },
   caption: &#39;Counter&#39;
 };
 return msg;
 </code></pre>
-<p>The queries of a widget arrive on the event output of the <code>Telegram Receiver</code> as <code>widget-query</code> events: answer each one within 15 seconds with the <code>Widget Answer</code> node. In reply to a <code>widget-query</code> event, the <em>Update the widget data</em> mode updates the widget that sent the query when the message id or the widget id are empty.</p>
+<p>Available parameters for the <code>msg.payload</code>, used when the field is empty in the editor</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>html</td>
+<td>string</td>
+<td><em>Send a new widget</em>: the HTML of the widget</td>
+</tr>
+<tr>
+<td>width</td>
+<td>integer</td>
+<td><em>Send a new widget</em>: the width in pixels, 0 for automatic</td>
+</tr>
+<tr>
+<td>height</td>
+<td>integer</td>
+<td><em>Send a new widget</em>: the height in pixels, 0 for automatic</td>
+</tr>
+<tr>
+<td>publicData</td>
+<td>string or object</td>
+<td>The public data, up to 1024 bytes</td>
+</tr>
+<tr>
+<td>chatData</td>
+<td>string or object</td>
+<td>The chat data, up to 1024 bytes</td>
+</tr>
+<tr>
+<td>caption</td>
+<td>string</td>
+<td>The caption, up to 1024 characters</td>
+</tr>
+<tr>
+<td>widgetId</td>
+<td>string</td>
+<td><em>Send a shared widget again</em> and <em>Update the widget data</em> of a shared widget: the id of the widget</td>
+</tr>
+<tr>
+<td>widgetMessageId</td>
+<td>integer</td>
+<td><em>Update the widget data</em> of a widget message: the id of the message</td>
+</tr>
+<tr>
+<td>inlineMessageId</td>
+<td>string</td>
+<td><em>Update the widget data</em> of a widget sent via inline mode</td>
+</tr>
+<tr>
+<td>cacheTime</td>
+<td>integer</td>
+<td><em>Update the widget data</em> of a shared widget: the refresh period in seconds, from 5 to 3600</td>
+</tr>
+</tbody></table>
+<p>The widget supports the Telegram params <em>Silent</em>, <em>Allow paid broadcast</em>, <em>Reply to message</em>, <em>Message effect</em>, <em>Parse Mode</em> (for the caption) and <em>Show caption above media</em> of the <a href="https://app.notion.com/p/d8b27db3949c475184923af913563833">Params node</a>. Telegram protects every widget by itself, <em>Protect content</em> doesn&#39;t apply.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+<li><p><code>INPUT_MEDIA_WIDGET_TOO_LARGE</code>: the HTML is over 32768 bytes or over 4096 bytes once compressed. The node checks both before sending</p>
+</li>
+<li><p><code>INPUT_MEDIA_WIDGET_DATA_TOO_LARGE</code>: the public or chat data is over 1024 bytes</p>
+</li>
+<li><p><code>INPUT_MEDIA_WIDGET_NOT_ALLOWED</code>: Telegram refused the widget. In production widgets can be sent only to the private chat with the bot. Telegram is rolling out widgets in steps: if the chat is private, widgets may not be enabled for the bot yet</p>
+</li>
+<li><p>The query of the widget fails with <code>TIMEOUT</code>: the flow didn&#39;t answer it, wire a <code>Widget Answer node</code> to the <code>widget-query</code> events</p>
+</li>
+</ul>
 </script>
