@@ -9,7 +9,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [24.x]
+        node-version: [20.18.1, 24.x]
 
     steps:
     - uses: actions/checkout@v4

@@ -31,7 +31,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.18.1"
   },
   "node-red": {
     "version": ">=4.0.0",
@@ -115,7 +115,7 @@
     "@as-integrations/express4": "^1.1.2",
     "@directus/sdk": "^9.9.0",
     "@notionhq/client": "^1.0.4",
-    "@slack/bolt": "^4.7.2",
+    "@slack/bolt": "^5.2.0",
     "apiai": "^3.0.0",
     "better-queue": "^3.8.10",
     "better-queue-sql": "^1.0.5",
@@ -166,6 +166,7 @@
     "stream-buffers": "^3.0.1",
     "streamifier": "^0.1.1",
     "underscore.string": "^3.3.4",
+    "undici": "^7.30.5",
     "viber-bot": "^1.0.18",
     "ws": "^7.2.0"
   },
@@ -175,6 +176,7 @@
     "@babel/plugin-syntax-dynamic-import": "7.8.3",
     "@babel/preset-env": "^7.29.5",
     "@babel/preset-react": "^7.28.5",
+    "@types/express": "^5.0.6",
     "@webpack-cli/serve": "0.2.0",
     "ace-builds": "^1.4.7",
     "babel-eslint": "^10.1.0",
