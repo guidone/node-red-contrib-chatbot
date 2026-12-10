@@ -57,6 +57,9 @@ Key patterns are documented as ADRs:
   single shared upgrade dispatcher, with a `chatId -> socket` hub in
   `lib/socket-server/` —
   [ADR-0004](docs/architecture/decisions/ADR-0004/README.md).
+- Slack is a ChatExpress platform backed by one **`@slack/bolt` `App`** per bot;
+  Socket Mode is recommended, while webhooks use a standalone Bolt listener —
+  [ADR-0009](docs/architecture/decisions/ADR-0009/README.md).
 - Telegram uses `node-telegram-bot-api` v2 only as an `Api` client and a
   `longPoll` source: webhook and polling updates go through **one
   `dispatchUpdate()`** in `lib/platforms/telegram.js` —

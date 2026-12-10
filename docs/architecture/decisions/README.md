@@ -32,3 +32,4 @@ status and carry a retroactive-documentation note in their Context section.
 | 0006 | [Telegram Updates Through a Single Dispatcher](ADR-0006/README.md) | Accepted |
 | 0007 | [Telegram Poll Answers Through a Send-Time Registry](ADR-0007/README.md) | Accepted |
 | 0008 | [Telegram Widget Queries Answered by the Flow with a Deadline Safety Net](ADR-0008/README.md) | Accepted |
+| 0009 | [Slack Integration Through Bolt and ChatExpress](ADR-0009/README.md) | Accepted (documented retroactively) |
