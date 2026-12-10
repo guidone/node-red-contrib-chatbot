@@ -1,14 +1,14 @@
-# **ADR 004 – WebSocket Endpoints in ChatExpress**
+# ADR-0004: WebSocket Endpoints in ChatExpress
 
-**Status:** Accepted
-**Date:** 2026-09-10
-**Authors:** REDBot maintainers
+- **Status:** Accepted
+- **Date:** 2026-09-10
+- **Decision-maker(s):** REDBot maintainers
+- **Sponsor:** _[TBD: sponsor]_
+- **Related:** [ADR-0001 – ChatExpress Middleware Engine for Platform Integrations](../ADR-0001/README.md), [ADR-0003 – Response Bridge for Browser Widget Platforms](../ADR-0003/README.md)
 
----
+## Context
 
-## **Context**
-
-[ADR 003 – Response Bridge for Browser Widget Platforms](ADR%20003%20%E2%80%93%20Response%20Bridge%20for%20Browser%20Widget%20Platforms.md)
+[ADR-0003 – Response Bridge for Browser Widget Platforms](../ADR-0003/README.md)
 connected Deep Chat over a plain HTTP endpoint and absorbed the mismatch between
 a request/response widget and RedBot's asynchronous, multi-message model inside a
 **response bridge**. It also recorded the price of that choice: every answer pays
@@ -24,7 +24,7 @@ emits `'upgrade'` on a channel that never reaches the Express router, so no rout
 configuration can accept a WebSocket handshake: the engine had no concept of the
 raw server.
 
-## **Decision**
+## Decision
 
 Teach the engine to accept WebSocket connections with a **`wsRoutes` option**
 that mirrors `routes`, and rebuild the Deep Chat connector on top of it as a
@@ -72,7 +72,7 @@ what makes it safe to share one HTTP server with Node-RED:
    listeners may want to handle the event").
 3. **Exact paths, computed per bot.** Express routes are mounted as anchored
    RegExps, which is why Deep Chat's HTTP endpoints need a wildcard segment and a
-   `botId` check in each handler (ADR 003). A `wsRoutes` path is matched exactly
+   `botId` check in each handler (ADR-0003). A `wsRoutes` path is matched exactly
    and `wsRoutes` may be a function, so the bot id goes straight into the path
    (`/redbot/deepchat/<botId>/ws`) and two bots can never see each other's
    handshakes. Paths are relative to `httpNodeRoot`, which the engine applies by
@@ -85,7 +85,7 @@ the paths).
 
 ### The platform: connection hub instead of response bridge
 
-[`lib/socket-server/index.js`](../../../lib/socket-server/index.js) is the
+[`lib/socket-server/index.js`](../../../../lib/socket-server/index.js) is the
 transport-agnostic half — a `chatId -> socket` registry that any future
 WebSocket platform can reuse:
 
@@ -114,7 +114,7 @@ WebSocket platform can reuse:
 
 The wire format is the same in both modes — the widget sends the HTTP `Request`
 body as a stringified frame, the server answers with `Response` objects — so
-[`renderer.js`](../../../lib/platforms/deepchat/renderer.js) is reused verbatim
+[`renderer.js`](../../../../lib/platforms/deepchat/renderer.js) is reused verbatim
 and buttons, media and location work unchanged. Two things do differ:
 
 * **Identity.** Deep Chat does not add `additionalBodyProps` to a socket frame,
@@ -137,16 +137,58 @@ and buttons, media and location work unchanged. Two things do differ:
 | Concern | File |
 | --- | --- |
 | `wsRoutes` mount/unmount, upgrade dispatcher | `chat-platform/chat-platform.js` (the `chat-platform` package) |
-| Connection registry, buffering, heartbeat | [`lib/socket-server/index.js`](../../../lib/socket-server/index.js) |
-| Deep Chat identity, origin check, connect mode | [`lib/platforms/deepchat/index.js`](../../../lib/platforms/deepchat/index.js) |
-| Test page in both modes | [`lib/platforms/deepchat/widget.js`](../../../lib/platforms/deepchat/widget.js) |
-| Tests | [`__tests__/socket-hub.js`](../../../__tests__/socket-hub.js), [`__tests__/deepchat-websocket.js`](../../../__tests__/deepchat-websocket.js) |
+| Connection registry, buffering, heartbeat | [`lib/socket-server/index.js`](../../../../lib/socket-server/index.js) |
+| Deep Chat identity, origin check, connect mode | [`lib/platforms/deepchat/index.js`](../../../../lib/platforms/deepchat/index.js) |
+| Test page in both modes | [`lib/platforms/deepchat/widget.js`](../../../../lib/platforms/deepchat/widget.js) |
+| Tests | [`__tests__/socket-hub.js`](../../../../__tests__/socket-hub.js), [`__tests__/deepchat-websocket.js`](../../../../__tests__/deepchat-websocket.js) |
 
-## **Consequences**
+## Rationale
+
+A shared `noServer` upgrade dispatcher gives ChatExpress WebSocket support
+without breaking Node-RED's editor `/comms` channel or core WebSocket nodes,
+both of which also rely on the HTTP server's upgrade event. A single
+process-wide listener avoids the listener leak caused by Node-RED redeploying
+configuration nodes.
+
+The connection hub turns a socket into the conversation's address, enabling
+zero, one, or many pushed messages with no collecting window. HTTP remains the
+default because uploads and proxy compatibility still matter, so the decision
+accepts two delivery modes and their associated origin, authentication, and
+proxy configuration in exchange for real push and a reusable engine-level
+extension point.
+
+## Alternatives considered
+
+- **A — Keep it in the platform: hook `RED.server` from `onStart`**
+  - **Pros:** No `chat-platform` release needed.
+  - **Cons:** Every future WebSocket platform re-implements the dispatcher, the deploy-leak guard and the teardown; nothing appears in the startup banner.
+  - **Not chosen because:** Was the plan while `chat-platform` was a pinned external package; once the module was linked for development, the engine was the right home.
+- **B — `new ws.Server({ server, path })`, the obvious API**
+  - **Pros:** Two lines, no dispatcher.
+  - **Cons:** Aborts with `400` every handshake that doesn't match its own path, killing the editor `/comms` channel and every core `websocket in` node.
+  - **Not chosen because:** Actively breaks the host.
+- **C — One `'upgrade'` listener per chat server**
+  - **Pros:** Simpler bookkeeping, no shared registry.
+  - **Cons:** Node-RED re-creates configuration nodes at every deploy: listeners pile up and trip the max-listeners warning.
+  - **Not chosen because:** The shared dispatcher is the pattern Node-RED itself uses.
+- **D — Replace the HTTP mode entirely**
+  - **Pros:** One code path, no `connectMode`.
+  - **Cons:** Loses file uploads, and a socket cannot be assumed to survive every proxy.
+  - **Not chosen because:** The two modes answer different deployments.
+- **E — Deliver over whichever transport is available (socket if connected, else the open request)**
+  - **Pros:** Never a wrong choice for the flow author.
+  - **Cons:** Which one gets a given message becomes ambiguous, and so does the ordering between them.
+  - **Not chosen because:** One rule per mode is easier to reason about and to support.
+- **F — Fan out to every socket of a conversation**
+  - **Pros:** Several tabs stay in sync.
+  - **Cons:** Duplicated context updates and no way to tell which tab a postback came from.
+  - **Not chosen because:** Last-one-wins matches how the widget stores its `chatId`.
+
+## Consequences
 
 ### ✅ Positive
 
-* Every trade-off ADR 003 recorded about latency and ordering is gone in
+* Every trade-off ADR-0003 recorded about latency and ordering is gone in
   WebSocket mode: no collecting window on the answer, no late message surfacing
   out of order on the *next* user message, no delivery that depends on the
   visitor sending something.
@@ -154,7 +196,7 @@ and buttons, media and location work unchanged. Two things do differ:
 * Platforms no longer have to reach for `RED.server` themselves: accepting a
   WebSocket is now a declaration (`wsRoutes`) like accepting a webhook, with the
   same lifecycle, the same logging and the same teardown.
-* The wildcard-route collision of ADR 003 does not exist for socket endpoints:
+* The wildcard-route collision of ADR-0003 does not exist for socket endpoints:
   paths are exact and per bot.
 * HTTP mode is untouched and remains the default, so no existing bot changes
   behavior.
@@ -165,14 +207,14 @@ and buttons, media and location work unchanged. Two things do differ:
   uploads and proxy-hostile deployments still need the HTTP endpoint, and each
   `.out()` handler now delivers through a helper that picks the live transport.
 * **Attachments are HTTP only.** A WebSocket bot cannot receive files from the
-  stock widget. Anything else would mean a bespoke widget, which ADR 003
+  stock widget. Anything else would mean a bespoke widget, which ADR-0003
   deliberately avoided.
 * **`httpNodeAuth` does not apply.** An upgrade request never enters the Express
   stack, so Basic auth configured for `httpNode` does not protect the socket
   endpoint. The origin check is the only gate; a bot that relies on
   `httpNodeAuth` must not be exposed in WebSocket mode.
 * **Reverse proxies need configuring.** `Upgrade` and `Connection` must be
-  forwarded, or the handshake never reaches the bot — the reason ADR 003 chose
+  forwarded, or the handshake never reaches the bot — the reason ADR-0003 chose
   HTTP first.
 * **An upgrade to an unmounted path holds a socket.** Since the dispatcher must
   not destroy sockets it doesn't own, a handshake nobody answers stays open until
@@ -187,13 +229,15 @@ and buttons, media and location work unchanged. Two things do differ:
   removed from the server (by design, it is shared); only the registry entries
   come and go. It is inert with an empty registry.
 
-## **Alternatives Considered**
+**Standard:** This ADR changes the ChatExpress platform-integration standard: a
+platform may declare exact-path `wsRoutes`, served by one shared upgrade
+dispatcher, with a `chatId`-to-socket hub for connection-oriented delivery.
 
-| Option | Pros | Cons | Reason Not Chosen |
-| --- | --- | --- | --- |
-| Keep it in the platform: hook `RED.server` from `onStart` | No `chat-platform` release needed | Every future WebSocket platform re-implements the dispatcher, the deploy-leak guard and the teardown; nothing appears in the startup banner | Was the plan while `chat-platform` was a pinned external package; once the module was linked for development, the engine was the right home |
-| `new ws.Server({ server, path })`, the obvious API | Two lines, no dispatcher | Aborts with `400` every handshake that doesn't match its own path, killing the editor `/comms` channel and every core `websocket in` node | Actively breaks the host |
-| One `'upgrade'` listener per chat server | Simpler bookkeeping, no shared registry | Node-RED re-creates configuration nodes at every deploy: listeners pile up and trip the max-listeners warning | The shared dispatcher is the pattern Node-RED itself uses |
-| Replace the HTTP mode entirely | One code path, no `connectMode` | Loses file uploads, and a socket cannot be assumed to survive every proxy | The two modes answer different deployments |
-| Deliver over whichever transport is available (socket if connected, else the open request) | Never a wrong choice for the flow author | Which one gets a given message becomes ambiguous, and so does the ordering between them | One rule per mode is easier to reason about and to support |
-| Fan out to every socket of a conversation | Several tabs stay in sync | Duplicated context updates and no way to tell which tab a postback came from | Last-one-wins matches how the widget stores its `chatId` |
+## Reversibility
+
+Two-way door. HTTP mode remains intact, so WebSocket support can be removed by
+migrating WebSocket-mode bots back to HTTP and deleting the `wsRoutes`
+registration, dispatcher, and connection hub. That reversal would lose server
+push, the bounded reconnect buffer, and the latency and ordering benefits, and
+existing WebSocket clients would need to reconnect over HTTP. The dispatcher
+itself can be retired once no bots use it.

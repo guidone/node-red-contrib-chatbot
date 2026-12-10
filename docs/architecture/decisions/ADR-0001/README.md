@@ -1,12 +1,14 @@
-# **ADR 001 – ChatExpress Middleware Engine for Platform Integrations**
+# ADR-0001: ChatExpress Middleware Engine for Platform Integrations
 
-**Status:** Accepted (documented retroactively)
-**Date:** 2026-07-15
-**Authors:** REDBot maintainers
+- **Status:** Accepted
+- **Date:** 2026-07-15
+- **Decision-maker(s):** REDBot maintainers
+- **Sponsor:** _[TBD: sponsor]_
+- **Related:** [ADR-0002 – Platform Parameter Registration Pattern](../ADR-0002/README.md), [ADR-0004 – WebSocket Endpoints in ChatExpress](../ADR-0004/README.md)
 
----
+## Context
 
-## **Context**
+> **Note:** This decision was documented retroactively.
 
 REDBot supports many chat platforms (Telegram, Facebook Messenger, Slack,
 Discord, Sinch, Viber, WhatsApp). Each has a different webhook payload shape,
@@ -20,14 +22,14 @@ a predictable order, expose configurable send options to the Node-RED editor,
 and persist per-conversation state — without every platform reinventing that
 plumbing.
 
-## **Decision**
+## Decision
 
 Adopt **ChatExpress** (the `chat-platform` package, pinned to `3.0.0`) as the
 middleware engine underneath every platform integration. Each platform is a
 `ChatExpress` instance configured with payload extractors and lifecycle hooks,
 and its behavior is composed from **inbound (`.in()`) and outbound (`.out()`)
 middleware chains**. Platform implementations live in `lib/platforms/`; the
-sender factory at [`lib/sender-factory/index.js`](../../../lib/sender-factory/index.js)
+sender factory at [`lib/sender-factory/index.js`](../../../../lib/sender-factory/index.js)
 boots them and wires them to Node-RED.
 
 The message pipeline is:
@@ -107,7 +109,7 @@ const MyPlatform = new ChatExpress({
 | `onStop` | `fn()` | Called when bot stops |
 | `onCreateMessage` | `fn(obj)` | Transform the raw message object before middleware runs |
 | `routes` | object | Express route handlers keyed by path |
-| `wsRoutes` | object \| `fn()` | WebSocket connection handlers keyed by path (exact match, relative to `httpNodeRoot`), or a function bound to the chat server returning them — see [ADR 004](ADR%20004%20%E2%80%93%20WebSocket%20Endpoints%20in%20ChatExpress.md) |
+| `wsRoutes` | object \| `fn()` | WebSocket connection handlers keyed by path (exact match, relative to `httpNodeRoot`), or a function bound to the chat server returning them — see [ADR-0004](../ADR-0004/README.md) |
 | `wsRoutesDescription` | object \| `fn()` | Descriptions of the WebSocket endpoints for the startup banner |
 | `wsVerifyClient` | `fn(info)` | `ws`'s `verifyClient` hook, bound to the chat server: return `false` to refuse a handshake |
 | `multiWebHook` | boolean | Support multiple webhook subpaths |
@@ -233,7 +235,7 @@ await context.clear();
 Parameters are configurable send options exposed to Node-RED node UIs. Register
 them so Mission Control can show them as node fields. The registration pattern
 and conventions are covered in
-[ADR 002 – Platform Parameter Registration Pattern](ADR%20002%20%E2%80%93%20Platform%20Parameter%20Registration%20Pattern.md).
+[ADR-0002 – Platform Parameter Registration Pattern](../ADR-0002/README.md).
 
 ```js
 // Register
@@ -353,18 +355,47 @@ module.exports = MyPlatform;
 
 | Platform | Entry point |
 |----------|-------------|
-| Telegram | [`lib/platforms/telegram.js`](../../../lib/platforms/telegram.js) |
-| Facebook | [`lib/platforms/facebook/facebook.js`](../../../lib/platforms/facebook/facebook.js) |
-| Slack | [`lib/platforms/slack/index.js`](../../../lib/platforms/slack/index.js) |
-| Discord | [`lib/platforms/discord.js`](../../../lib/platforms/discord.js) |
-| Sinch | [`lib/platforms/sinch.js`](../../../lib/platforms/sinch.js) |
-| Viber | [`lib/platforms/viber.js`](../../../lib/platforms/viber.js) |
-| WhatsApp | [`lib/platforms/whatsapp/index.js`](../../../lib/platforms/whatsapp/index.js) |
+| Telegram | [`lib/platforms/telegram.js`](../../../../lib/platforms/telegram.js) |
+| Facebook | [`lib/platforms/facebook/facebook.js`](../../../../lib/platforms/facebook/facebook.js) |
+| Slack | [`lib/platforms/slack/index.js`](../../../../lib/platforms/slack/index.js) |
+| Discord | [`lib/platforms/discord.js`](../../../../lib/platforms/discord.js) |
+| Sinch | [`lib/platforms/sinch.js`](../../../../lib/platforms/sinch.js) |
+| Viber | [`lib/platforms/viber.js`](../../../../lib/platforms/viber.js) |
+| WhatsApp | [`lib/platforms/whatsapp/index.js`](../../../../lib/platforms/whatsapp/index.js) |
 
 The sender factory that boots platforms and wires them to Node-RED is at
-[`lib/sender-factory/index.js`](../../../lib/sender-factory/index.js).
+[`lib/sender-factory/index.js`](../../../../lib/sender-factory/index.js).
 
-## **Consequences**
+## Rationale
+
+ChatExpress already provides the normalized message model, ordered
+inbound/outbound middleware, routing hooks, and conversation context that every
+platform needs. Building those facilities separately per platform would
+duplicate the plumbing and make Node-RED flows transport-specific; forking the
+engine would trade the external dependency for a permanent maintenance burden.
+
+The decision accepts a pinned third-party dependency on the critical path of
+every message in exchange for one extension model across all transports. The
+middleware return contract and regular-function requirement are real footguns,
+but they are localized conventions that can be enforced in review and covered by
+platform tests.
+
+## Alternatives considered
+
+- **A — Per-platform bespoke handlers**
+  - **Pros:** No shared abstraction to learn.
+  - **Cons:** Every platform reinvents normalization, routing, and state; flows need per-platform branches.
+  - **Not chosen because:** Defeats the goal of one normalized model.
+- **B — Generic web framework (raw Express) per platform**
+  - **Pros:** Familiar.
+  - **Cons:** No message model, no middleware-by-type, no context store — all built by hand.
+  - **Not chosen because:** ChatExpress already provides these.
+- **C — Fork/inline the middleware engine into the repo**
+  - **Pros:** Full control, no external dep.
+  - **Cons:** Maintenance burden; loses upstream fixes.
+  - **Not chosen because:** External package is stable and shared.
+
+## Consequences
 
 ### ✅ Positive
 
@@ -385,10 +416,15 @@ The sender factory that boots platforms and wires them to Node-RED is at
 * `this.getOptions()` requires regular (non-arrow) functions in middleware, an
   easy footgun.
 
-## **Alternatives Considered**
+**Standard:** This ADR sets the project standard that every platform integration
+is a ChatExpress instance whose platform-specific behavior is composed from
+inbound and outbound middleware.
 
-| Option | Pros | Cons | Reason Not Chosen |
-| --- | --- | --- | --- |
-| Per-platform bespoke handlers | No shared abstraction to learn | Every platform reinvents normalization, routing, and state; flows need per-platform branches | Defeats the goal of one normalized model |
-| Generic web framework (raw Express) per platform | Familiar | No message model, no middleware-by-type, no context store — all built by hand | ChatExpress already provides these |
-| Fork/inline the middleware engine into the repo | Full control, no external dep | Maintenance burden; loses upstream fixes | External package is stable and shared |
+## Reversibility
+
+Two-way door, but expensive to reverse. Replacing ChatExpress would require
+migrating every platform implementation, the sender factory, middleware
+registration, context access, and the associated tests to another abstraction.
+No stored data has to be migrated by this decision itself, but the breadth of
+the call sites makes a replacement a cross-platform project rather than a
+localized refactor.

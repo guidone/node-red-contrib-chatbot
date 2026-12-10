@@ -1,18 +1,18 @@
-# **ADR 006 – Telegram Updates Through a Single Dispatcher**
+# ADR-0006: Telegram Updates Through a Single Dispatcher
 
-**Status:** Accepted
-**Date:** 2026-11-30
-**Authors:** REDBot maintainers
+- **Status:** Accepted
+- **Date:** 2026-11-30
+- **Decision-maker(s):** REDBot maintainers
+- **Sponsor:** _[TBD: sponsor]_
+- **Related:** [ADR-0001 – ChatExpress Middleware Engine for Platform Integrations](../ADR-0001/README.md)
 
----
-
-## **Context**
+## Context
 
 The Telegram platform is built on `node-telegram-bot-api`. Up to 1.x the library
 exposed a `TelegramBot` class that was also an `EventEmitter`: in polling mode it
 emitted one event per update type (`message`, `callback_query`, ...) with the raw
 payload as argument. That shape fitted
-[ADR 001 – ChatExpress Middleware Engine for Platform Integrations](ADR%20001%20%E2%80%93%20ChatExpress%20Middleware%20Engine%20for%20Platform%20Integrations.md)
+[ADR-0001 – ChatExpress Middleware Engine for Platform Integrations](../ADR-0001/README.md)
 exactly: ChatExpress listens to `connector.on(inboundMessageEvent, ...)` and mounts
 every entry of the platform `events` table with `connector.on(eventName, ...)`.
 
@@ -37,7 +37,7 @@ Version 2.0 of the library is a from-scratch rewrite with no compatibility layer
 Wiring a v2 `Bot` into ChatExpress as before would hand every inbound handler a
 `Context` where it expects a Telegram message.
 
-## **Decision**
+## Decision
 
 Use the library only as a **client and an update source**, and route every update
 — webhook or polling — through **one dispatcher owned by RedBot**.
@@ -72,11 +72,45 @@ Telegram ◄── getUpdates ◄── longPoll ┘
 
 | Concern | File |
 | --- | --- |
-| Dispatcher, polling loop, outbound calls | [`lib/platforms/telegram.js`](../../../lib/platforms/telegram.js) |
-| Telegram Menu node (`setMyCommands`) | [`nodes/chatbot-telegram-menu.js`](../../../nodes/chatbot-telegram-menu.js) |
-| Tests | [`__tests__/telegram-platform.js`](../../../__tests__/telegram-platform.js), [`__tests__/telegram-reactions.js`](../../../__tests__/telegram-reactions.js) |
+| Dispatcher, polling loop, outbound calls | [`lib/platforms/telegram.js`](../../../../lib/platforms/telegram.js) |
+| Telegram Menu node (`setMyCommands`) | [`nodes/chatbot-telegram-menu.js`](../../../../nodes/chatbot-telegram-menu.js) |
+| Tests | [`__tests__/telegram-platform.js`](../../../../__tests__/telegram-platform.js), [`__tests__/telegram-reactions.js`](../../../../__tests__/telegram-reactions.js) |
 
-## **Consequences**
+## Rationale
+
+Using v2 only as an `Api` client and a `longPoll` update source keeps the
+stable, generated parts of the library and avoids coupling ChatExpress handlers
+to v2 `Context` objects. One RedBot-owned `dispatchUpdate()` removes the
+duplicate webhook and polling routing tables, so every update type behaves
+identically in both connection modes.
+
+Staying on 1.x would avoid migration work but would lose current Bot API
+features. Adapting ChatExpress to the v2 `Bot` would change the shared engine
+for one platform, while an EventEmitter shim would preserve the duplicate
+routing problem. Another library would introduce the same dispatcher mismatch
+plus a new dependency. The accepted costs are ownership of polling lifecycle,
+Bot API-style call sites, and explicit upload metadata.
+
+## Alternatives considered
+
+- **A — Stay on `node-telegram-bot-api` 1.x**
+  - **Pros:** No code changes.
+  - **Cons:** 1.x is a maintenance line: Bot API 10.2+ features (ephemeral messages, rich-message builders, widgets) land only in 2.x.
+  - **Not chosen because:** Falls behind the Bot API.
+- **B — Use the v2 `Bot` and adapt ChatExpress to `Context` handlers**
+  - **Pros:** Uses the library as intended.
+  - **Cons:** Changes the engine (`chat-platform`) for a single platform; webhook mode would need `bot.handleUpdate` and the library's ideas of routing, sessions and error boundaries.
+  - **Not chosen because:** Two dispatch models in one platform for no gain.
+- **C — Wrap the v2 `Bot` in an `EventEmitter` shim**
+  - **Pros:** ChatExpress unchanged, `events` table kept.
+  - **Cons:** Keeps the duplicated routing tables and adds a translation layer to maintain.
+  - **Not chosen because:** Solves the symptom, keeps the cause.
+- **D — Switch to another library (grammY, telegraf)**
+  - **Pros:** Mature dispatchers.
+  - **Cons:** Same mismatch with ChatExpress, plus a new dependency and API to learn.
+  - **Not chosen because:** `node-telegram-bot-api` v2 already gives a typed client and a correct polling loop.
+
+## Consequences
 
 ### Positive
 
@@ -106,11 +140,16 @@ Telegram ◄── getUpdates ◄── longPoll ┘
   the Telegram docs, but different from the 1.x positional style found in older
   examples.
 
-## **Alternatives Considered**
+**Standard:** This ADR changes the Telegram integration standard:
+`node-telegram-bot-api` v2 is used as an `Api` client and update source, and
+every webhook or polling update passes through the single RedBot-owned
+`dispatchUpdate()` routing table.
 
-| Option | Pros | Cons | Reason Not Chosen |
-| --- | --- | --- | --- |
-| Stay on `node-telegram-bot-api` 1.x | No code changes | 1.x is a maintenance line: Bot API 10.2+ features (ephemeral messages, rich-message builders, widgets) land only in 2.x | Falls behind the Bot API |
-| Use the v2 `Bot` and adapt ChatExpress to `Context` handlers | Uses the library as intended | Changes the engine (`chat-platform`) for a single platform; webhook mode would need `bot.handleUpdate` and the library's ideas of routing, sessions and error boundaries | Two dispatch models in one platform for no gain |
-| Wrap the v2 `Bot` in an `EventEmitter` shim | ChatExpress unchanged, `events` table kept | Keeps the duplicated routing tables and adds a translation layer to maintain | Solves the symptom, keeps the cause |
-| Switch to another library (grammY, telegraf) | Mature dispatchers | Same mismatch with ChatExpress, plus a new dependency and API to learn | `node-telegram-bot-api` v2 already gives a typed client and a correct polling loop |
+## Reversibility
+
+Two-way door. The dispatcher and polling lifecycle are localized to the Telegram
+platform, so another client or dispatcher can replace them while preserving the
+rest of ChatExpress. Reversal would require rewriting the Telegram call sites
+and tests, revalidating webhook and polling parity, and deciding how to handle
+the v2-only Bot API features. Rolling back to the 1.x library is possible
+technically but would reintroduce the old feature ceiling.

@@ -1,19 +1,19 @@
-# **ADR 007 – Telegram Poll Answers Through a Send-Time Registry**
+# ADR-0007: Telegram Poll Answers Through a Send-Time Registry
 
-**Status:** Accepted
-**Date:** 2026-11-30
-**Authors:** REDBot maintainers
+- **Status:** Accepted
+- **Date:** 2026-11-30
+- **Decision-maker(s):** REDBot maintainers
+- **Sponsor:** _[TBD: sponsor]_
+- **Related:** [ADR-0006 – Telegram Updates Through a Single Dispatcher](../ADR-0006/README.md)
 
----
-
-## **Context**
+## Context
 
 The **Poll node** (`chatbot-poll`) sends Telegram polls and quizzes with
 `sendPoll`. A flow wants the answers back: who voted, which options, and for a
 quiz whether the answer is correct.
 
 Telegram reports them with two update types, both routed by `dispatchUpdate()`
-([ADR 006](ADR%20006%20%E2%80%93%20Telegram%20Updates%20Through%20a%20Single%20Dispatcher.md)):
+([ADR-0006](../ADR-0006/README.md)):
 
 * **`poll_answer`** — a user changed their vote in a **non-anonymous** poll sent by
   the bot. It carries `poll_id`, the voter (`user`, or `voter_chat` when a chat
@@ -24,7 +24,7 @@ Neither carries a **chat id**. ChatExpress needs one to build the chat context, 
 the flow needs it to answer in the right chat. The only place where poll id and
 chat id are seen together is the `Message` returned by `sendPoll`.
 
-## **Decision**
+## Decision
 
 Keep a **registry of the polls sent by the bot**, filled at send time and read
 when an answer or a state change arrives.
@@ -57,12 +57,42 @@ poll_answer / poll ──► dispatchUpdate() ──► handlePollAnswer / handl
 
 | Concern | File |
 | --- | --- |
-| Registry, `sendPoll`, `stopPoll`, poll events | [`lib/platforms/telegram.js`](../../../lib/platforms/telegram.js) |
-| Tracking exclusion | [`lib/sender-factory/index.js`](../../../lib/sender-factory/index.js) |
-| Poll node | [`nodes/chatbot-poll.js`](../../../nodes/chatbot-poll.js) |
-| Tests | [`__tests__/telegram-polls.js`](../../../__tests__/telegram-polls.js), [`__tests__/poll-node.js`](../../../__tests__/poll-node.js) |
+| Registry, `sendPoll`, `stopPoll`, poll events | [`lib/platforms/telegram.js`](../../../../lib/platforms/telegram.js) |
+| Tracking exclusion | [`lib/sender-factory/index.js`](../../../../lib/sender-factory/index.js) |
+| Poll node | [`nodes/chatbot-poll.js`](../../../../nodes/chatbot-poll.js) |
+| Tests | [`__tests__/telegram-polls.js`](../../../../__tests__/telegram-polls.js), [`__tests__/poll-node.js`](../../../../__tests__/poll-node.js) |
 
-## **Consequences**
+## Rationale
+
+The `sendPoll` response is the only place where the poll id and chat id are
+observed together, so recording that association at send time is the direct way
+to route later answers back to the right conversation. An in-memory, per-bot
+registry solves group polls without introducing a new global database or
+changing context-provider semantics.
+
+Routing every answer to the voter would be stateless but wrong for groups, and
+dropping the updates would make quizzes unusable. Persistence could improve
+restart behavior, but it needs a global poll-id index and cleanup policy. The
+bounded in-memory registry accepts that restart weakness in exchange for a small
+implementation; the private-chat fallback still handles the common private-poll
+case.
+
+## Alternatives considered
+
+- **A — Persist the registry in the context provider or SQLite**
+  - **Pros:** Survives restarts.
+  - **Cons:** Context providers are keyed by chat, a reverse lookup by poll id needs a new global store and its cleanup.
+  - **Not chosen because:** More code for an edge case; can be added behind the same `registerPoll` / `getRegisteredPoll` helpers.
+- **B — Route every answer to the voter's chat**
+  - **Pros:** No state at all.
+  - **Cons:** Wrong chat for every group poll.
+  - **Not chosen because:** Groups are a main use case for polls.
+- **C — Drop `poll` / `poll_answer`**
+  - **Pros:** Nothing to build.
+  - **Cons:** Quizzes are useless without answers.
+  - **Not chosen because:** Defeats the feature.
+
+## Consequences
 
 ### Positive
 
@@ -80,10 +110,15 @@ poll_answer / poll ──► dispatchUpdate() ──► handlePollAnswer / handl
 * **Anonymous polls give no answers** — a Telegram limit, not a registry one; the
   Poll node defaults to non-anonymous for this reason.
 
-## **Alternatives Considered**
+**Standard:** This ADR sets the standard for Telegram poll correlation: retain a
+bounded, in-memory registry when the bot sends a poll, and use it to resolve the
+chat and enrich `poll_answer` and `poll` events.
 
-| Option | Pros | Cons | Reason Not Chosen |
-| --- | --- | --- | --- |
-| Persist the registry in the context provider or SQLite | Survives restarts | Context providers are keyed by chat, a reverse lookup by poll id needs a new global store and its cleanup | More code for an edge case; can be added behind the same `registerPoll` / `getRegisteredPoll` helpers |
-| Route every answer to the voter's chat | No state at all | Wrong chat for every group poll | Groups are a main use case for polls |
-| Drop `poll` / `poll_answer` | Nothing to build | Quizzes are useless without answers | Defeats the feature |
+## Reversibility
+
+Two-way door. The registry is hidden behind `registerPoll` / `getRegisteredPoll`
+helpers, so it can be replaced with a persistent global store without changing
+the event model or the Poll node's contract. That would require adding storage,
+expiry, and cleanup, and deciding whether to migrate any live in-memory entries
+(normally none survive a restart). Reverting to stateless routing would remove
+that work but would misroute group-poll answers.

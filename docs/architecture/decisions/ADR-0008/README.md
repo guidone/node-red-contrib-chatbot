@@ -1,12 +1,12 @@
-# **ADR 008 – Telegram Widget Queries Answered by the Flow with a Deadline Safety Net**
+# ADR-0008: Telegram Widget Queries Answered by the Flow with a Deadline Safety Net
 
-**Status:** Accepted
-**Date:** 2026-11-30
-**Authors:** REDBot maintainers
+- **Status:** Accepted
+- **Date:** 2026-11-30
+- **Decision-maker(s):** REDBot maintainers
+- **Sponsor:** _[TBD: sponsor]_
+- **Related:** [ADR-0006 – Telegram Updates Through a Single Dispatcher](../ADR-0006/README.md), [ADR-0007 – Telegram Poll Answers Through a Send-Time Registry](../ADR-0007/README.md)
 
----
-
-## **Context**
+## Context
 
 Telegram Bot API 10.4 added **widgets**: a message carrying a self-contained HTML
 document, rendered in the chat bubble. The **Widget node** (`chatbot-widget`) sends
@@ -17,7 +17,7 @@ A widget sent with `allow_queries` can talk to the bot:
 `TelegramWidget.request(data)` returns a Promise. Telegram delivers the request as a
 **`widget_query`** update (or **`shared_widget_query`** from a forwarded shared
 widget), routed by `dispatchUpdate()`
-([ADR 006](ADR%20006%20%E2%80%93%20Telegram%20Updates%20Through%20a%20Single%20Dispatcher.md)).
+([ADR-0006](../ADR-0006/README.md)).
 The bot replies with `answerWidgetQuery(widget_query_id, data)`, and `data`
 becomes the result of the widget's Promise.
 
@@ -36,7 +36,7 @@ response is the point of `request()`.
 A flow can also fail to answer: the Widget Answer node isn't wired, a node in
 between throws, or the flow only updates the widget state and never answers.
 
-## **Decision**
+## Decision
 
 The **flow answers** each query with the **Widget Answer node**
 (`chatbot-widget-answer`). The **platform** keeps a **safety net** that answers
@@ -56,7 +56,7 @@ timer fires (12 s) ──► answerWidgetQuery(no data) + warning
 
 * **Pending registry, in memory, per bot**: `options.widgetQueries` is a
   `Map<queryId, timer>` on the platform instance, like `options.polls`
-  ([ADR 007](ADR%20007%20%E2%80%93%20Telegram%20Poll%20Answers%20Through%20a%20Send-Time%20Registry.md)).
+  ([ADR-0007](../ADR-0007/README.md)).
   It is bounded by time: an entry lives 12 seconds at most. `onStop` clears every
   timer. The timers are `unref()`-ed, so they don't keep the process alive.
 * **Explicit answer**: `out('widget-answer')` answers only a pending query, so a
@@ -83,13 +83,46 @@ timer fires (12 s) ──► answerWidgetQuery(no data) + warning
 
 | Concern | File |
 | --- | --- |
-| Widget send/update/answer, pending registry, `widget-query` event | [`lib/platforms/telegram.js`](../../../lib/platforms/telegram.js) |
-| Tracking and message log exclusions | [`lib/sender-factory/index.js`](../../../lib/sender-factory/index.js), [`lib/sender-factory/store-messages.js`](../../../lib/sender-factory/store-messages.js) |
-| Payload validation | [`lib/helpers/validators.js`](../../../lib/helpers/validators.js) |
-| Nodes | [`nodes/chatbot-widget.js`](../../../nodes/chatbot-widget.js), [`nodes/chatbot-widget-answer.js`](../../../nodes/chatbot-widget-answer.js) |
-| Tests | [`__tests__/telegram-widgets.js`](../../../__tests__/telegram-widgets.js), [`__tests__/widget-node.js`](../../../__tests__/widget-node.js) |
+| Widget send/update/answer, pending registry, `widget-query` event | [`lib/platforms/telegram.js`](../../../../lib/platforms/telegram.js) |
+| Tracking and message log exclusions | [`lib/sender-factory/index.js`](../../../../lib/sender-factory/index.js), [`lib/sender-factory/store-messages.js`](../../../../lib/sender-factory/store-messages.js) |
+| Payload validation | [`lib/helpers/validators.js`](../../../../lib/helpers/validators.js) |
+| Nodes | [`nodes/chatbot-widget.js`](../../../../nodes/chatbot-widget.js), [`nodes/chatbot-widget-answer.js`](../../../../nodes/chatbot-widget-answer.js) |
+| Tests | [`__tests__/telegram-widgets.js`](../../../../__tests__/telegram-widgets.js), [`__tests__/widget-node.js`](../../../../__tests__/widget-node.js) |
 
-## **Consequences**
+## Rationale
+
+The result of `TelegramWidget.request()` is computed by the flow, so the Widget
+Answer node is the only option that preserves the request/response contract. An
+immediate empty answer, or consuming the answer with an unrelated outbound
+message, would make the feature surprising and prevent useful results.
+
+The platform-owned 12-second safety net handles a missing or broken Widget
+Answer path before Telegram's 15-second deadline, leaving three seconds for the
+API round trip. The pending registry also makes answers idempotent. This accepts
+a 12-second wait for misconfigured flows and loss of pending queries on restart
+in exchange for avoiding an unexplained Telegram `TIMEOUT` and a permanently
+blocked widget.
+
+## Alternatives considered
+
+- **A — Answer at once with no data, like callback queries**
+  - **Pros:** No wiring, no timers.
+  - **Cons:** The flow can't return a result to `request()`.
+  - **Not chosen because:** Request / response is the reason widgets have `request()`.
+- **B — Strict: only the flow answers, no safety net**
+  - **Pros:** Simplest, no timers.
+  - **Cons:** A missing or failing Widget Answer node blocks the widget for 15 s per request, with no hint for the user.
+  - **Not chosen because:** Too easy to get wrong, and silent.
+- **C — Acknowledge on the first outbound message in reply to the query**
+  - **Pros:** No Widget Answer node for flows that only update the state.
+  - **Cons:** Implicit: any message sent in reply (even an unrelated text) consumes the answer, and the result is always empty.
+  - **Not chosen because:** Surprising behaviour, hard to document.
+- **D — Configurable deadline / fallback answer on the receiver**
+  - **Pros:** Flexible.
+  - **Cons:** One more setting for an edge case.
+  - **Not chosen because:** Can be added later on top of the same registry.
+
+## Consequences
 
 ### Positive
 
@@ -110,11 +143,15 @@ timer fires (12 s) ──► answerWidgetQuery(no data) + warning
 * **The deadline is a constant**: if Telegram changes its 15 seconds, the constant
   `WIDGET_QUERY_DEADLINE` must follow.
 
-## **Alternatives Considered**
+**Standard:** This ADR sets the standard for Telegram widget queries: the flow
+computes the answer with the Widget Answer node, while the platform tracks
+pending query ids and answers with no data at 12 seconds if the flow does not.
 
-| Option | Pros | Cons | Reason Not Chosen |
-| --- | --- | --- | --- |
-| Answer at once with no data, like callback queries | No wiring, no timers | The flow can't return a result to `request()` | Request / response is the reason widgets have `request()` |
-| Strict: only the flow answers, no safety net | Simplest, no timers | A missing or failing Widget Answer node blocks the widget for 15 s per request, with no hint for the user | Too easy to get wrong, and silent |
-| Acknowledge on the first outbound message in reply to the query | No Widget Answer node for flows that only update the state | Implicit: any message sent in reply (even an unrelated text) consumes the answer, and the result is always empty | Surprising behaviour, hard to document |
-| Configurable deadline / fallback answer on the receiver | Flexible | One more setting for an edge case | Can be added later on top of the same registry |
+## Reversibility
+
+Two-way door. The pending-query registry, timer, and Widget Answer outbound path
+can be changed or removed without migrating stored data; pending timers are in
+memory and disappear on restart. Any replacement must still respect Telegram's
+external 15-second deadline and update the Widget Answer node, flow guidance,
+and tests. Removing the safety net would simplify the platform but would restore
+the 15-second blocked-widget failure mode for broken flows.

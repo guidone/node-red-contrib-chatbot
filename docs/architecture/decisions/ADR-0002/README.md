@@ -1,12 +1,14 @@
-# **ADR 002 – Platform Parameter Registration Pattern**
+# ADR-0002: Platform Parameter Registration Pattern
 
-**Status:** Accepted (documented retroactively)
-**Date:** 2026-07-15
-**Authors:** REDBot maintainers
+- **Status:** Accepted
+- **Date:** 2026-07-15
+- **Decision-maker(s):** REDBot maintainers
+- **Sponsor:** _[TBD: sponsor]_
+- **Related:** [ADR-0001 – ChatExpress Middleware Engine for Platform Integrations](../ADR-0001/README.md)
 
----
+## Context
 
-## **Context**
+> **Note:** This decision was documented retroactively.
 
 Chat platforms expose many optional send options (silent delivery, paid
 broadcast, reply markup, etc.). These options must be:
@@ -20,9 +22,9 @@ hand-edited a node's HTML. We needed one repeatable pattern so that adding a
 send option is uniform across every platform in `lib/platforms/`.
 
 This pattern sits on top of the ChatExpress engine described in
-[ADR 001 – ChatExpress Middleware Engine for Platform Integrations](ADR%20001%20%E2%80%93%20ChatExpress%20Middleware%20Engine%20for%20Platform%20Integrations.md).
+[ADR-0001 – ChatExpress Middleware Engine for Platform Integrations](../ADR-0001/README.md).
 
-## **Decision**
+## Decision
 
 Each platform (e.g. `telegram.js`, `facebook/facebook.js`) exposes
 platform-specific send options as **params**, following one pattern:
@@ -51,7 +53,34 @@ Parameter types are `'boolean'`, `'string'`, and `'select'`. For `'select'`
 add `options: [{ value, label }, ...]`; for `'string'` add `placeholder`
 and/or `suggestions: ['{{token}}', ...]`.
 
-## **Consequences**
+## Rationale
+
+The registration pattern gives platform send options the metadata the editor
+needs while keeping each platform's options local to that platform. Reading raw
+Node-RED message fields would avoid registration but would leave options
+invisible to the UI and strip away defaults, labels, and validation.
+
+A central registry would force unrelated platform options into one shared
+namespace, while deriving them from SDK typings is not feasible across the
+heterogeneous SDKs. The accepted trade-off is manual camelCase-to-snake_case
+mapping and a convention that registration must accompany the outbound read.
+
+## Alternatives considered
+
+- **A — Read options directly from the raw Node-RED msg**
+  - **Pros:** No registration step.
+  - **Cons:** Options invisible to the editor UI; no defaults, labels, or validation.
+  - **Not chosen because:** Loses the configurable-field benefit.
+- **B — Central param registry shared across platforms**
+  - **Pros:** Single source of truth.
+  - **Cons:** Platforms have genuinely different options; forced sharing leaks platform specifics.
+  - **Not chosen because:** Per-platform registration keeps concerns local.
+- **C — Auto-derive params from SDK typings**
+  - **Pros:** No manual mapping.
+  - **Cons:** SDKs lack consistent machine-readable option metadata.
+  - **Not chosen because:** Not feasible across heterogeneous SDKs.
+
+## Consequences
 
 ### ✅ Positive
 
@@ -68,10 +97,14 @@ and/or `suggestions: ['{{token}}', ...]`.
 * Registration lives at the bottom of each platform file by convention — nothing
   enforces that a param read in middleware was also registered for the UI.
 
-## **Alternatives Considered**
+**Standard:** This ADR sets the project standard for platform send options: read
+them through `params(message)` in outbound middleware and register them with
+`registerParam` so the editor can expose them.
 
-| Option | Pros | Cons | Reason Not Chosen |
-| --- | --- | --- | --- |
-| Read options directly from the raw Node-RED msg | No registration step | Options invisible to the editor UI; no defaults, labels, or validation | Loses the configurable-field benefit |
-| Central param registry shared across platforms | Single source of truth | Platforms have genuinely different options; forced sharing leaks platform specifics | Per-platform registration keeps concerns local |
-| Auto-derive params from SDK typings | No manual mapping | SDKs lack consistent machine-readable option metadata | Not feasible across heterogeneous SDKs |
+## Reversibility
+
+Two-way door. The convention can be changed platform by platform by replacing
+the `params(message)` reads and `registerParam` calls and updating the Mission
+Control fields that consume the metadata. There is no data migration, but
+reversing it consistently means touching every platform's outbound handlers and
+their editor integration.

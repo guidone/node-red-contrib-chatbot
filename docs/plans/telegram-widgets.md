@@ -43,7 +43,7 @@ Constraints that shape the design (from the API page and the widgets guide):
 - `Telegram.out('widget')`: with `payload.widgetId` → `sendSharedWidget`, otherwise
   `sendWidget`. Map `silent`, `protectContent`, `allowPaidBroadcast`,
   `messageEffectId`, `replyToMessage`, `parseMode` (caption) and
-  `showCaptionAboveMedia` from the existing registered params (ADR 002). No new
+  `showCaptionAboveMedia` from the existing registered params (ADR-0002). No new
   params needed. After sending, store in chat context `messageId`,
   `outboundMessageId`, `widgetMessageId` and, when shared, `widgetId`
   (`result.widget.id`). Return it with `setMessageId()`, like `out('poll')`.
@@ -62,7 +62,7 @@ Constraints that shape the design (from the API page and the widgets guide):
 - Add `'widget_query'` and `'shared_widget_query'` to `ALLOWED_UPDATES`. Webhook
   and polling both use the list, and `setWebhook` re-sends it on every start, so
   redeploying is enough.
-- `dispatchUpdate()` (ADR 006): route both updates to
+- `dispatchUpdate()` (ADR-0006): route both updates to
   `handleWidgetQuery(query, shared)`. It builds a synthetic message the same way
   `handlePollAnswer` does. The chat id is `query.chat?.id`, falling back to
   `query.from.id`. That is correct in production (private chats only) and gives a
@@ -86,7 +86,7 @@ Constraints that shape the design (from the API page and the widgets guide):
   small `in` middleware sets `payload.type = 'widget'` and `payload.widget`, so it
   doesn't arrive as an empty message.
 
-**Query deadline safety net** — new ADR 008
+**Query deadline safety net** — new ADR-0008
 
 Telegram rejects an unanswered query after 15 s, and a widget can't send another
 request while one is pending. A flow that forgets the Widget Answer node, or that
@@ -165,10 +165,10 @@ Telegram Receiver ──(message /counter)──▶ Widget [Send, shared, allow 
 
 ### 4. Documentation
 
-- **ADR 008** – *Telegram Widget Queries Answered by the Flow with a Deadline
+- **ADR-0008** – *Telegram Widget Queries Answered by the Flow with a Deadline
   Safety Net*. Add a row to the ADR index and a bullet to the ADR list in
   `CLAUDE.md`.
-- **Notion** (source of truth, ADR 005): new pages "Widget" and "Widget Answer",
+- **Notion** (source of truth, ADR-0005): new pages "Widget" and "Widget Answer",
   and the `widget-query` event added to the Telegram Receiver page. Then run
   `npm run build-docs` to regenerate `docs/nodes/*.md`, `docs/nodes.md` and the
   `data-help-name` blocks. Don't hand-edit those.
@@ -205,7 +205,7 @@ Each step ends green on `npm test` and can be committed on its own:
 4. Inbound: `ALLOWED_UPDATES`, dispatcher, `handleWidgetQuery`, the `widget-query`
    event, sender-factory and store-messages exclusions, tests.
 5. `out('widget-answer')` + pending-query safety net + Widget Answer node +
-   ADR 008, tests.
+   ADR-0008, tests.
 6. `out('widget-data')` + Widget node *Update data* mode, tests.
 7. Docs: Notion pages → `npm run build-docs`, `CLAUDE.md`, example flow.
 8. Manual end-to-end with a real bot in a private chat (polling mode):

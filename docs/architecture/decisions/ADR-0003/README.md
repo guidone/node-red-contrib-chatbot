@@ -1,18 +1,18 @@
-# **ADR 003 – Response Bridge for Browser Widget Platforms**
+# ADR-0003: Response Bridge for Browser Widget Platforms
 
-**Status:** Accepted
-**Date:** 2026-09-09
-**Authors:** REDBot maintainers
+- **Status:** Accepted
+- **Date:** 2026-09-09
+- **Decision-maker(s):** REDBot maintainers
+- **Sponsor:** _[TBD: sponsor]_
+- **Related:** [ADR-0001 – ChatExpress Middleware Engine for Platform Integrations](../ADR-0001/README.md), [ADR-0002 – Platform Parameter Registration Pattern](../ADR-0002/README.md), [ADR-0004 – WebSocket Endpoints in ChatExpress](../ADR-0004/README.md)
 
----
-
-## **Context**
+## Context
 
 Every platform integrated so far (Telegram, Facebook, Slack, Sinch, Viber,
 WhatsApp) is **push based in both directions**: inbound messages arrive on a
 webhook, outbound messages leave with a separate API call to the platform, at any
 time and in any number. The ChatExpress engine described in
-[ADR 001 – ChatExpress Middleware Engine for Platform Integrations](ADR%20001%20%E2%80%93%20ChatExpress%20Middleware%20Engine%20for%20Platform%20Integrations.md)
+[ADR-0001 – ChatExpress Middleware Engine for Platform Integrations](../ADR-0001/README.md)
 mirrors exactly that shape: `.in()` normalizes a webhook payload, `.out()` calls
 the platform API, and the two halves are completely decoupled.
 
@@ -31,13 +31,13 @@ response — without asking flow authors to write Deep Chat flows differently fr
 every other platform — is the problem this ADR settles.
 
 > **Superseded in part by
-> [ADR 004 – WebSocket Endpoints in ChatExpress](ADR%20004%20%E2%80%93%20WebSocket%20Endpoints%20in%20ChatExpress.md).**
+> [ADR-0004 – WebSocket Endpoints in ChatExpress](../ADR-0004/README.md).**
 > The response bridge described here is still the default (`connectMode: http`)
 > and the only mode that can receive file uploads, but a Deep Chat bot can now
 > run on a WebSocket instead, where the bridge is replaced by a connection hub
 > and most of the trade-offs listed below do not apply.
 
-## **Decision**
+## Decision
 
 Implement Deep Chat as a **regular ChatExpress platform** under
 `lib/platforms/deepchat/`, and reconcile the two models inside the platform with
@@ -118,7 +118,7 @@ prefixed with the optional `publicUrl` when the widget is embedded elsewhere.
 
 The bot id is a **path segment in the middle** of the endpoint
 (`/redbot/deepchat/<botId>`, `/redbot/deepchat/<botId>/widget`), which the
-`multiWebHook` + `webHookScheme` mechanism of ADR 001 cannot express — it can only
+`multiWebHook` + `webHookScheme` mechanism of ADR-0001 cannot express — it can only
 *append* a suffix to a route. Since ChatExpress mounts routes as anchored regular
 expressions, the routes are declared with a wildcard segment and each handler
 compares the botId in the path against its own configuration, declining the
@@ -152,16 +152,55 @@ it, then clears the key.
 
 | Concern | File |
 | --- | --- |
-| Platform definition, routes, in/out middleware | [`lib/platforms/deepchat/index.js`](../../../lib/platforms/deepchat/index.js) |
-| Response bridge | [`lib/platforms/deepchat/bridge.js`](../../../lib/platforms/deepchat/bridge.js) |
-| RedBot message → Deep Chat response | [`lib/platforms/deepchat/renderer.js`](../../../lib/platforms/deepchat/renderer.js) |
-| Test page served on `/widget` | [`lib/platforms/deepchat/widget.js`](../../../lib/platforms/deepchat/widget.js) |
-| Node-RED nodes | [`nodes/chatbot-deepchat-receive.js`](../../../nodes/chatbot-deepchat-receive.js) |
+| Platform definition, routes, in/out middleware | [`lib/platforms/deepchat/index.js`](../../../../lib/platforms/deepchat/index.js) |
+| Response bridge | [`lib/platforms/deepchat/bridge.js`](../../../../lib/platforms/deepchat/bridge.js) |
+| RedBot message → Deep Chat response | [`lib/platforms/deepchat/renderer.js`](../../../../lib/platforms/deepchat/renderer.js) |
+| Test page served on `/widget` | [`lib/platforms/deepchat/widget.js`](../../../../lib/platforms/deepchat/widget.js) |
+| Node-RED nodes | [`nodes/chatbot-deepchat-receive.js`](../../../../nodes/chatbot-deepchat-receive.js) |
 
 Send options follow the registration pattern of
-[ADR 002 – Platform Parameter Registration Pattern](ADR%20002%20%E2%80%93%20Platform%20Parameter%20Registration%20Pattern.md).
+[ADR-0002 – Platform Parameter Registration Pattern](../ADR-0002/README.md).
 
-## **Consequences**
+## Rationale
+
+The response bridge confines the request/response mismatch to one small,
+testable module and lets flow authors keep using RedBot's asynchronous,
+multi-message model. It also preserves the drop-in stock `<deep-chat>` widget:
+no bespoke polling client, no acknowledgment that discards the answer, and no
+truncation to only the first message.
+
+A WebSocket is the more natural transport, but at the time it required upgrade
+handling outside ChatExpress. SSE cannot represent a sequence of distinct
+messages, and polling would require a custom widget. HTTP therefore shipped
+first because it works through ordinary proxies and remains the only mode that
+can receive file uploads. The collecting window, late-delivery behavior, and
+in-memory buffering are accepted costs; ADR-0004 later adds a WebSocket mode for
+deployments that need true push.
+
+## Alternatives considered
+
+- **A — WebSocket transport (Deep Chat supports `connect.websocket`)**
+  - **Pros:** Natural fit: the server pushes any number of messages at any time, no collecting window, no buffers.
+  - **Cons:** Needs an upgrade handler on `RED.server`, outside the ChatExpress route mechanism; `httpNodeRoot`, proxies and reconnection all become the connector's problem.
+  - **Not chosen because:** The HTTP endpoint is simpler and works through any proxy, so it shipped first — and it is still the only mode that can receive file uploads. Implemented as a second connect mode in [ADR-0004 – WebSocket Endpoints in ChatExpress](../ADR-0004/README.md), which added `wsRoutes` to the engine.
+- **B — SSE streaming (`connect.stream`)**
+  - **Pros:** Server keeps pushing on a single open request.
+  - **Cons:** Deep Chat streams *chunks of one message*, not a sequence of distinct messages.
+  - **Not chosen because:** Cannot express the multi-message model.
+- **C — Ack immediately, drop whatever the flow produces later**
+  - **Pros:** Trivial to implement.
+  - **Cons:** The flow's actual answer never reaches the user.
+  - **Not chosen because:** Defeats the purpose of the connector.
+- **D — Respond as soon as the first message arrives**
+  - **Pros:** Lowest possible latency.
+  - **Cons:** Splits a multi-message answer; every message but the first slips to the next round trip.
+  - **Not chosen because:** The collecting window is a better default, and it is configurable down to `0`.
+- **E — Poll from the widget for pending messages**
+  - **Pros:** Would deliver out-of-band messages promptly.
+  - **Cons:** Deep Chat has no polling mode; would need a custom `requestInterceptor` and a second endpoint, i.e. a bespoke widget.
+  - **Not chosen because:** Breaks the "drop in a stock `<deep-chat>` tag" property.
+
+## Consequences
 
 ### ✅ Positive
 
@@ -197,15 +236,19 @@ Send options follow the registration pattern of
   the *Waiting* node (`action`) is a no-op in this mode — Deep Chat is already
   showing the loading bubble of the request in flight, and a wait pushed into the
   bridge would either close the collecting window before the answer is ready or
-  surface on the next round trip. It does work over the WebSocket of ADR 004,
+  surface on the next round trip. It does work over the WebSocket of ADR-0004,
   where the flow can push whenever it wants.
 
-## **Alternatives Considered**
+**Standard:** This ADR sets the standard for browser request/response widgets in
+HTTP mode: a per-conversation response bridge reconciles the open HTTP response
+with RedBot's asynchronous outbound messages. ADR-0004 adds WebSocket mode as a
+transport-specific alternative.
 
-| Option | Pros | Cons | Reason Not Chosen |
-| --- | --- | --- | --- |
-| WebSocket transport (Deep Chat supports `connect.websocket`) | Natural fit: the server pushes any number of messages at any time, no collecting window, no buffers | Needs an upgrade handler on `RED.server`, outside the ChatExpress route mechanism; `httpNodeRoot`, proxies and reconnection all become the connector's problem | The HTTP endpoint is simpler and works through any proxy, so it shipped first — and it is still the only mode that can receive file uploads. Implemented as a second connect mode in [ADR 004 – WebSocket Endpoints in ChatExpress](ADR%20004%20%E2%80%93%20WebSocket%20Endpoints%20in%20ChatExpress.md), which added `wsRoutes` to the engine |
-| SSE streaming (`connect.stream`) | Server keeps pushing on a single open request | Deep Chat streams *chunks of one message*, not a sequence of distinct messages | Cannot express the multi-message model |
-| Ack immediately, drop whatever the flow produces later | Trivial to implement | The flow's actual answer never reaches the user | Defeats the purpose of the connector |
-| Respond as soon as the first message arrives | Lowest possible latency | Splits a multi-message answer; every message but the first slips to the next round trip | The collecting window is a better default, and it is configurable down to `0` |
-| Poll from the widget for pending messages | Would deliver out-of-band messages promptly | Deep Chat has no polling mode; would need a custom `requestInterceptor` and a second endpoint, i.e. a bespoke widget | Breaks the "drop in a stock `<deep-chat>` tag" property |
+## Reversibility
+
+Two-way door. The bridge has a narrow `open`/`push`/`destroy` surface and can be
+removed if Deep Chat is moved entirely to a transport that supports server push.
+That reversal would give up HTTP file uploads and deployments where WebSockets
+are unavailable, and would require migrating existing HTTP-mode bots and their
+buffered-delivery expectations. ADR-0004 demonstrates the lower-risk path: add
+another transport while leaving the bridge in place.
